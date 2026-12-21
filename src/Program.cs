@@ -62,7 +62,7 @@ namespace OfficeTools {
             var heading=new Label{Text="Рабочее пространство",Font=new Font("Segoe UI Semibold",14F),AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,7,0,0)};
             header.Controls.Add(heading,0,0);
             var commands=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty,Anchor=AnchorStyles.Right|AnchorStyles.Top};
-            var add=AddButton(commands,"+ Добавить",()=>Add(null));var more=AddButton(commands,"⋯",()=>{});more.AccessibleName="Дополнительные команды";more.MinimumSize=new Size(46,34);more.Click+=(sender,args)=>actionsMenu.Show(more,new Point(0,more.Height));header.Controls.Add(commands,1,0);
+            var extensions=AddButton(commands,"Расширения",()=>Extensions());extensions.Name="ExtensionsButton";var add=AddButton(commands,"+ Добавить",()=>Add(null));var more=AddButton(commands,"⋯",()=>{});more.AccessibleName="Дополнительные команды";more.MinimumSize=new Size(46,34);more.Click+=(sender,args)=>actionsMenu.Show(more,new Point(0,more.Height));header.Controls.Add(commands,1,0);
             root.Controls.Add(header,0,0);
             var searchRow=new TableLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,12)};
             searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -90,7 +90,7 @@ namespace OfficeTools {
             cardMenu.Opening+=(sender,args)=>{if(cardMenu.SourceControl is Button && cardMenu.SourceControl.Tag is Entry)selectedId=((Entry)cardMenu.SourceControl.Tag).Id;foreach(ToolStripItem item in cardMenu.Items)item.Enabled=Selected()!=null;};
             list.ContextMenuStrip=cardMenu;
             actionsMenu.Items.Add("Компоненты",null,(sender,args)=>Components());actionsMenu.Items.Add("Импорт portable",null,(sender,args)=>Import());actionsMenu.Items.Add("Изменить запись",null,(sender,args)=>Edit());actionsMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());actionsMenu.Items.Add("Профили и автозапуск",null,(sender,args)=>ProfileSettings());actionsMenu.Items.Add(actionProfiles);
-            actionsMenu.Items.Add(new ToolStripSeparator());actionsMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
+            actionsMenu.Items.Add("Расширения…",null,(sender,args)=>Extensions());actionsMenu.Items.Add(new ToolStripSeparator());actionsMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
             actionsMenu.Opening+=(sender,args)=>{actionsMenu.Items[2].Enabled=Selected()!=null;actionsMenu.Items[3].Enabled=Selected()!=null;};
             Brand.Apply(this);Brand.ButtonStyle(add,true);StyleTabs();
             foreach(var menu in new[]{cardMenu,actionsMenu,trayMenu}){menu.Font=menuFont;menu.ShowImageMargin=true;}
@@ -98,7 +98,7 @@ namespace OfficeTools {
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(trayProfiles);
             trayMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
-            trayMenu.Items.Add("Компоненты…",null,(sender,args)=>WithWindow(Components));
+            trayMenu.Items.Add("Компоненты…",null,(sender,args)=>WithWindow(Components));trayMenu.Items.Add("Расширения…",null,(sender,args)=>WithWindow(Extensions));
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Настройки…",null,(sender,args)=>WithWindow(ProfileSettings));
             trayMenu.Items.Add(new ToolStripSeparator());
@@ -119,6 +119,7 @@ namespace OfficeTools {
         Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new NikaSSettingsButton{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
         int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
         void StyleTabs(){foreach(var tab in filters){Brand.ButtonStyle(tab,false);var selected=String.Equals((string)tab.Tag,filter);if(tab is NikaSSettingsButton styled){styled.SelectedTab=selected;styled.Invalidate();}tab.AccessibleName=tab.Text+(selected?" (выбрано)":"");}}
+        void Extensions(){using(var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo))dialog.ShowDialog(this);}
         void WithWindow(Action action){Reveal();action();}
         internal ContextMenuStrip TrayMenuForChecks {get{return trayMenu;}}
         void SwitchView(){tableMode=!tableMode;list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();viewButton.Text=tableMode?"Карточки":"Таблица";RefreshItems();}

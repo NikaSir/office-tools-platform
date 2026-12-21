@@ -13,6 +13,22 @@ class CatalogChecks {
   try{
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
    Layout.Ensure(layout);
+   Check(OfficeExtensions.Classify(0,true,false)==ExtensionState.NotRegistered,"Absent extension");
+   Check(OfficeExtensions.Classify(3,true,true)==ExtensionState.Current,"Verified registration");
+   Check(OfficeExtensions.Classify(3,true,false)==ExtensionState.OtherOwned,"Owned older/unknown registration");
+   Check(OfficeExtensions.Classify(2,true,true)==ExtensionState.Unknown&&OfficeExtensions.Classify(3,false,true)==ExtensionState.Unknown,"Partial or foreign registration must be blocked");
+   var info=new ExtensionInfo{State=ExtensionState.NotRegistered,PackageReady=true};
+   Check(info.Can(ExtensionAction.Install)&&!info.Can(ExtensionAction.Update)&&!info.Can(ExtensionAction.Remove),"Install policy");
+   info.State=ExtensionState.Current;Check(!info.Can(ExtensionAction.Install)&&info.Can(ExtensionAction.Update)&&info.Can(ExtensionAction.Remove),"Current policy");
+   info.AppRunning=true;Check(!info.Can(ExtensionAction.Update)&&!info.Can(ExtensionAction.Remove),"Running Office blocks changes");
+   info.AppRunning=false;info.PackageReady=false;Check(!info.Can(ExtensionAction.Update),"Missing package blocks changes");
+   info.PackageReady=true;info.State=ExtensionState.Unknown;Check(!info.Can(ExtensionAction.Remove),"Foreign registration blocked");
+   foreach(var spec in OfficeExtensions.Specs){
+     var installer=spec.InstallerPath(layout);Directory.CreateDirectory(Path.GetDirectoryName(installer));File.WriteAllText(installer,"untrusted installer");
+     Check(!OfficeExtensions.Inspect(layout,spec).PackageReady,"Modified package must be rejected");
+     File.Delete(installer);
+   }
+   Check(OfficeExtensions.ResultText(2).Contains("отменена")&&OfficeExtensions.ResultText(3).Contains("замечаниями"),"Outcome codes");
    var marker=Path.Combine(layout,"Config","Launcher","keep.txt");File.WriteAllText(marker,"keep");
    Layout.Ensure(layout);
    Check(Layout.Directories.All(d=>Directory.Exists(Path.Combine(layout,d)))&&File.ReadAllText(marker)=="keep","Idempotent layout");
