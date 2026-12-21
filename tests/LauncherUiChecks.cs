@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+namespace OfficeTools {
+    static class LauncherUiChecks {
+        static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+        static Control[] Walk(Control c){return new[]{c}.Concat(c.Controls.Cast<Control>().SelectMany(Walk)).ToArray();}
+        static T Find<T>(Control c,string name) where T:Control{return (T)c.Controls.Find(name,true).Single();}
+        static Entry Item(string id,string name,string path,string category){return new Entry{Id=Guid.NewGuid().ToString("N"),Name=name,Target=path,Category=category,Kind="external-exe"};}
+        static void Pump(){Application.DoEvents();}
+        static void Capture(Control control,string path){
+            Pump();Thread.Sleep(120);Pump();
+            using(var image=new Bitmap(control.Width,control.Height)){
+                var origin=control is Form ? ((Form)control).Location : control.PointToScreen(Point.Empty);
+                bool live=false;
+                try{
+                    using(var graphics=Graphics.FromImage(image))graphics.CopyFromScreen(origin,Point.Empty,image.Size);
+                    // A non-interactive runner may have no desktop. Capture a true control render instead.
+                    var colors=new HashSet<int>();for(int y=0;y<image.Height;y+=5)for(int x=0;x<image.Width;x+=5)colors.Add(image.GetPixel(x,y).ToArgb());
+                    live=colors.Count>16;
+                }catch(System.ComponentModel.Win32Exception){}
+                if(!live)control.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
+                if(live && control is NikaSWindow && !SystemInformation.HighContrast){
+                    Color header=Color.FromArgb(255,233,168);
+                    int y=Math.Max(4,(int)Math.Round(25*control.DeviceDpi/96f));
+                    int x=Math.Max(2,(int)Math.Round(3*control.DeviceDpi/96f));
+                    bool Near(Color c,Color expected){return Math.Abs(c.R-expected.R)<=4&&Math.Abs(c.G-expected.G)<=4&&Math.Abs(c.B-expected.B)<=4;}
+                    Check(Near(image.GetPixel(x,y),header)&&Near(image.GetPixel(image.Width-1-x,y),header),"Live window has mismatching side header margins");
+                    Check(Near(image.GetPixel(image.Width/2,x),header),"Live window has mismatching top header margin");
+                    Check(Near(image.GetPixel(image.Width-1-x,image.Height/2),Color.White),"Live background differs from the white Mail Ticker surface");
+                }
+                Console.WriteLine(Path.GetFileName(path)+": "+(live?"screen capture":"control render"));
+                image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+        static void CheckWindowStyle(Form form){
+            if(SystemInformation.HighContrast)return;
+            var header=Find<TableLayoutPanel>(form,"NikaSHeader");
+            var underlay=Find<Control>(form,"NikaSHeaderUnderlay");
+            Color expectedHeader=Color.FromArgb(255,233,168);
+            Check(form.BackColor.ToArgb()==Color.White.ToArgb(),"Window background must match Mail Ticker Surface (#FFFFFF)");
+            Check(header.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header color differs from Mail Ticker");
+            Check(underlay.Visible&&underlay.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header edge fill missing or wrong color");
+            Check(underlay.Left==0&&underlay.Top==0&&underlay.Width==form.ClientSize.Width&&underlay.Bottom==header.Bottom,"Header must fill top and side window margins");
+            Check(header.Font.FontFamily.Name=="Segoe UI","Header font family differs");
+        }
+        static void Cards(FlowLayoutPanel panel,int count){
+            var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
+            foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(Enumerable.Range(0,bmp.Width).Any(x=>Enumerable.Range(0,bmp.Height).Any(y=>bmp.GetPixel(x,y).A>0)),"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
+        }
+        static void CheckProfileLayout(ProfileDialog profile){
+            var viewport=Find<Panel>(profile,"ProfileViewport");var body=Find<TableLayoutPanel>(profile,"ProfileBody");
+            var auto=Find<ComboBox>(profile,"AutoStartProfile");var status=Find<Label>(profile,"StartupStatus");
+            var members=Find<CheckedListBox>(profile,"ProfileMembers");var footer=Find<Panel>(profile,"DialogFooter");
+            Rectangle InBody(Control c)=>body.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
+            Check(InBody(auto).Bottom<=body.ClientSize.Height&&InBody(status).Bottom<=body.ClientSize.Height-body.Padding.Bottom+2,"Profile controls clipped by body");
+            Check(InBody(auto).Bottom<=InBody(status).Top&&InBody(members).Bottom<InBody(auto).Top,"Profile controls overlap");
+            Check(members.Height>=70&&viewport.Bottom<=footer.Top,"Profile list or footer overlaps");
+            Check(footer.Bottom<=profile.ClientSize.Height,"Footer clipped");
+            Check(Screen.FromControl(profile).WorkingArea.Contains(profile.Bounds),"Profile window overlaps taskbar or monitor boundary");
+        }
+        [STAThread] static int Main(string[] args){
+            try{
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+                Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                var catalog=new Catalog{Entries=new List<Entry>{
+                    Item("1","Office Agenda","./Apps/Office Agenda/OfficeAgenda.exe","Office Tools"),
+                    Item("2","Office Mail Ticker","./Apps/Office Mail Ticker/OfficeMailTicker.exe","Office Tools"),
+                    Item("3","Office Link","./Apps/Office Link/OfficeLink.exe","Office Tools"),
+                    Item("4","Заметки","C:/Windows/notepad.exe","Внешние"),
+                    Item("5","Microsoft Word","C:/Program Files/Microsoft Office/root/Office16/WINWORD.EXE","MSOffice")}};
+                catalog.Profiles[0].EntryIds.Add(catalog.Entries[1].Id);
+                var second=new LaunchProfile{Name="Совещания",EntryIds=new List<string>{catalog.Entries[0].Id,catalog.Entries[4].Id}};catalog.Profiles.Add(second);catalog.AutoStartProfileId=catalog.Profiles[0].Id;
+                using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
+                using(var form=new Launcher(signal,false,catalog)){
+                    form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();CheckWindowStyle(form);
+                    var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
+                    Cards(cards,5);Check(cards.Visible&&!list.Visible,"Default view is not cards");
+                    search.Text="Agenda";Pump();Cards(cards,1);
+                    search.Text="nothing matches";Pump();Cards(cards,0);Check(cards.Controls.OfType<Label>().Any(),"Missing empty state");
+                    search.Clear();Pump();Cards(cards,5);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Office Tools").PerformClick();Pump();Cards(cards,3);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="MSOffice").PerformClick();Pump();Cards(cards,1);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Внешние").PerformClick();Pump();Cards(cards,1);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,5);
+                    toggle.PerformClick();Pump();Check(list.Visible&&!cards.Visible&&list.Items.Count==5,"Table view broken");
+                    toggle.PerformClick();Pump();Cards(cards,5);
+                    form.Size=new Size(650,430);Pump();Cards(cards,5);CheckWindowStyle(form);
+                    form.Size=new Size(880,620);Pump();Cards(cards,5);CheckWindowStyle(form);
+                    var header=Find<TableLayoutPanel>(form,"NikaSHeader");Check(header.Visible&&header.Height>30,"NikaS header missing");
+                    var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
+                    using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
+                    Capture(form,args[0]);
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.0-");
+                    using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
+                        profile.Show(form);Pump();CheckWindowStyle(profile);
+                        Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
+                        var name=Find<TextBox>(profile,"ProfileName");Check(name.Text=="Рабочий","Profile draft missing");
+                        Check(profile.CancelButton!=null&&profile.AcceptButton!=null,"Missing keyboard commands");
+                        var selector=Find<ComboBox>(profile,"ProfileSelector");var members=Find<CheckedListBox>(profile,"ProfileMembers");var auto=Find<ComboBox>(profile,"AutoStartProfile");
+                        Check(selector.Items.Count==2&&auto.SelectedIndex==1&&members.CheckedItems.Count==1,"Profile initial choices");
+                        selector.SelectedIndex=1;Pump();Check(members.CheckedItems.Count==2,"Second profile membership");
+                        var startup=Find<CheckBox>(profile,"Startup");Check(!auto.Enabled,"Disabled startup must be explicit");
+                        startup.Checked=true;Pump();Check(auto.Enabled,"Enabled startup must allow profile choice");
+                        auto.SelectedIndex=2;Pump();Check(profile.Result.AutoStartProfileId==second.Id,"Autostart choice");
+                        var find=Find<TextBox>(profile,"ProfileSearch");find.Text="MSOffice";Pump();Check(members.Items.Count==1&&members.CheckedItems.Count==1,"Search selected membership");
+                        find.Text="not found";Pump();Check(members.Items.Count==0&&profile.Result.Profiles[1].EntryIds.Count==2,"Search keeps hidden selections");find.Clear();Pump();
+                        startup.Checked=false;Pump();Check(!auto.Enabled&&profile.Result.AutoStartProfileId==second.Id,"Disabled startup retains choice");startup.Checked=true;Pump();
+                        Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
+                        Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
+                        Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
+                        selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
+                        CheckProfileLayout(profile);
+                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);
+                        var viewport=Find<Panel>(profile,"ProfileViewport");
+                        if(viewport.VerticalScroll.Visible){viewport.ScrollControlIntoView(Find<Label>(profile,"StartupStatus"));Pump();Check(viewport.RectangleToScreen(viewport.ClientRectangle).Contains(auto.RectangleToScreen(auto.ClientRectangle)),"Autostart must scroll fully into view");viewport.AutoScrollPosition=Point.Empty;Pump();}
+                        Capture(profile,prefix+"profile-small.png");
+                        profile.Size=new Size(760,690);profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
+                        Check(profile.Result.AutoStartProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
+                        profile.Close();
+                    }
+                    using(var entry=new EntryDialog(catalog.Entries[1],null,false,catalog.Profiles)){
+                        entry.Show(form);Pump();CheckWindowStyle(entry);Check(Find<Panel>(entry,"DialogFooter").Visible,"Editor footer missing");
+                        Check(Find<CheckedListBox>(entry,"EntryProfiles").CheckedItems.Count==1,"Entry membership");Capture(entry,prefix+"entry.png");entry.Close();
+                    }
+                    var menu=form.TrayMenuForChecks;Check(menu.Font.Name=="Segoe UI"&&menu.Font.SizeInPoints==10,"Tray font differs from Mail Ticker");
+                    Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");
+                    menu.Show(form,new Point(40,40));Pump();Capture(menu,prefix+"tray.png");menu.Close();Pump();
+                    form.Close();
+                }
+                Console.WriteLine("Real WinForms window: cards, owned artwork, search, filters, table, resizing and Mail Ticker header/background parity passed.");return 0;
+            }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+        }
+    }
+}

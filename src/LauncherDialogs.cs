@@ -1,0 +1,170 @@
+using System;
+using System.Drawing;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Forms;
+namespace OfficeTools {
+    internal static class DialogChrome {
+        internal static TableLayoutPanel Footer(Button ok,Button cancel){
+            var bar=new TableLayoutPanel{Name="DialogFooter",Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=1,Padding=new Padding(16,8,16,8)};
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var version=new Label{Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Anchor=AnchorStyles.Left};
+            bar.Controls.Add(version,0,0);
+            var commands=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,WrapContents=false,Margin=Padding.Empty};
+            if(cancel!=null){cancel.MinimumSize=new Size(94,36);commands.Controls.Add(cancel);}
+            ok.MinimumSize=new Size(108,36);commands.Controls.Add(ok);bar.Controls.Add(commands,1,0);
+            bar.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,bar.ClientSize.Width,0);};
+            return bar;
+        }
+    }
+    internal sealed class ProfileDialog:NikaSWindow {
+        readonly TextBox name=new TextBox{Name="ProfileName",MaxLength=150};
+        readonly NikaSSettingsChoice selector=new NikaSSettingsChoice{Name="ProfileSelector",DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly NikaSSettingsChoice autoSelector=new NikaSSettingsChoice{Name="AutoStartProfile",DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly CheckedListBox members=new CheckedListBox{Name="ProfileMembers",CheckOnClick=true,IntegralHeight=false};
+        readonly NikaSSettingsCheckBox startup=new NikaSSettingsCheckBox{Name="Startup",Text="Запускать Launcher вместе с Windows",AutoSize=true,Styled=true};
+        readonly TextBox search=new TextBox{Name="ProfileSearch",AccessibleName="Поиск приложений профиля"};
+        readonly Label count=new Label{Name="ProfileCount",AutoSize=true,ForeColor=NikaSColors.Secondary};
+        readonly Label startupStatus=new Label{Name="StartupStatus",AutoSize=true,ForeColor=NikaSColors.Secondary};
+        readonly NikaSSettingsButton create=new NikaSSettingsButton{Name="NewProfile",Text="+ Создать",AutoSize=true};
+        readonly NikaSSettingsButton delete=new NikaSSettingsButton{Name="DeleteProfile",Text="Удалить",AutoSize=true};
+        readonly Catalog draft;
+        LaunchProfile current;
+        bool updating;
+        sealed class Member {
+            internal Entry Entry;
+            public override string ToString(){return Entry.Name+" — "+Entry.Category;}
+        }
+        sealed class Choice {
+            internal string Id,Name;
+            public override string ToString(){return Name;}
+        }
+        internal Catalog Result{get{return draft;}}
+        internal bool Startup{get{return startup.Checked;}}
+        internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null){
+            draft=original.Copy();
+            Text="Профили и автозапуск";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
+            AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
+            // The scroll viewport owns all content. Only the application list grows; footer is outside it.
+            // At small monitor heights the entire body can scroll, never clip the last combo box.
+            var viewport=new Panel{Name="ProfileViewport",Dock=DockStyle.Fill,AutoScroll=true};
+            var body=new TableLayoutPanel{Name="ProfileBody",Dock=DockStyle.Top,ColumnCount=1,RowCount=3,Padding=new Padding(22,16,22,18),Margin=Padding.Empty};
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            TableLayoutPanel Section(string sectionName){
+                var section=new TableLayoutPanel{Name=sectionName,Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,Margin=Padding.Empty};
+                section.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));return section;
+            }
+            void Row(TableLayoutPanel section,Control control){
+                int row=section.RowCount++;section.RowStyles.Add(new RowStyle(SizeType.AutoSize));section.Controls.Add(control,0,row);
+            }
+            Label Heading(string label)=>new Label{Text=label,AutoSize=true,Font=new Font("Segoe UI Semibold",11f),Margin=new Padding(0,0,0,6)};
+            var top=Section("ProfileIdentity");
+            Row(top,Heading("Профили"));
+            var profileRow=new TableLayoutPanel{ColumnCount=3,Dock=DockStyle.Top,AutoSize=true,Margin=Padding.Empty,Padding=new Padding(0,0,0,4)};
+            profileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));profileRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));profileRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            selector.Dock=DockStyle.Fill;selector.AccessibleName="Редактируемый профиль";profileRow.Controls.Add(selector,0,0);profileRow.Controls.Add(create,1,0);profileRow.Controls.Add(delete,2,0);Row(top,profileRow);
+            Row(top,new Label{Text="Имя профиля",AutoSize=true,Margin=new Padding(0,6,0,4)});
+            name.Dock=DockStyle.Top;name.Margin=new Padding(0,0,0,10);Row(top,name);
+            Row(top,Heading("Приложения профиля"));
+            var searchRow=new TableLayoutPanel{ColumnCount=2,AutoSize=true,Dock=DockStyle.Top,Margin=new Padding(0,0,0,6)};
+            searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            searchRow.Controls.Add(new Label{Text="Поиск",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,0,12,0)},0,0);
+            search.Dock=DockStyle.Fill;searchRow.Controls.Add(search,1,0);Row(top,searchRow);
+            count.Margin=new Padding(0,0,0,5);Row(top,count);
+            body.Controls.Add(top,0,0);
+            members.Dock=DockStyle.Fill;members.Margin=new Padding(0,0,0,10);members.AccessibleName="Приложения выбранного профиля";members.HorizontalScrollbar=true;
+            body.Controls.Add(members,0,1);
+            var bottom=Section("ProfileStartupBlock");
+            var hint=new Label{Text="Приложение может входить в несколько профилей. Ярлыки LNK исключены.",AutoSize=true,Margin=new Padding(0,0,0,12)};
+            Row(bottom,hint);
+            Row(bottom,Heading("Автозапуск"));
+            startup.Checked=start;startup.Margin=new Padding(0,0,0,9);Row(bottom,startup);
+            Row(bottom,new Label{Text="Профиль при входе в Windows",AutoSize=true,Margin=new Padding(0,0,0,4)});
+            autoSelector.Dock=DockStyle.Top;autoSelector.Margin=new Padding(0,0,0,7);autoSelector.AccessibleName="Профиль автозапуска";Row(bottom,autoSelector);
+            startupStatus.Margin=new Padding(0,0,0,2);Row(bottom,startupStatus);
+            body.Controls.Add(bottom,0,2);viewport.Controls.Add(body);
+            var cancel=new NikaSSettingsButton{Text="Отмена",DialogResult=DialogResult.Cancel};
+            var ok=new NikaSSettingsButton{Name="SaveProfiles",Text="Сохранить"};
+            Controls.Add(viewport);Controls.Add(DialogChrome.Footer(ok,cancel));CancelButton=cancel;AcceptButton=ok;
+            bool sizing=false;
+            void FitBody(){
+                if(sizing||viewport.ClientSize.Width<=0)return;sizing=true;
+                try{
+                    int width=Math.Max(1,viewport.ClientSize.Width-body.Padding.Horizontal-4);
+                    hint.MaximumSize=new Size(width,0);startupStatus.MaximumSize=new Size(width,0);
+                    var proposed=new Size(width,0);
+                    int min=top.GetPreferredSize(proposed).Height+bottom.GetPreferredSize(proposed).Height+body.Padding.Vertical+members.Margin.Vertical+(int)Math.Round(110*DeviceDpi/96f)+8;
+                    int height=Math.Max(viewport.ClientSize.Height,min);
+                    if(body.Height!=height)body.Height=height;
+                }finally{sizing=false;}
+            }
+            viewport.SizeChanged+=(s,e)=>FitBody();body.Layout+=(s,e)=>FitBody();Shown+=(s,e)=>{FitWorkArea();FitBody();};DpiChanged+=(s,e)=>BeginInvoke((Action)(()=>{FitWorkArea();FitBody();}));
+            Brand.Apply(this);Brand.ButtonStyle(ok,true);
+            // Rebuilding choices must never overwrite the selected startup id.
+            selector.SelectedIndexChanged+=(s,e)=>{if(!updating)SelectProfile(selector.SelectedItem as LaunchProfile);};
+            name.TextChanged+=(s,e)=>{if(!updating&&current!=null){current.Name=name.Text;int at=selector.SelectedIndex;if(at>=0){updating=true;selector.Items[at]=current;selector.SelectedIndex=at;updating=false;}RebuildAuto();}};
+            members.ItemCheck+=(s,e)=>{if(!updating&&current!=null){var id=((Member)members.Items[e.Index]).Entry.Id;current.EntryIds.RemoveAll(x=>x==id);if(e.NewValue==CheckState.Checked)current.EntryIds.Add(id);UpdateCount();UpdateStartupStatus();}};
+            autoSelector.SelectedIndexChanged+=(s,e)=>{if(!updating){draft.AutoStartProfileId=(autoSelector.SelectedItem as Choice)?.Id;UpdateStartupStatus();}};
+            startup.CheckedChanged+=(s,e)=>UpdateStartupStatus();
+            search.TextChanged+=(s,e)=>{if(!updating)FillMembers();};
+            create.Click+=(s,e)=>{if(draft.Profiles.Count>=32)return;string unique="Новый профиль";int i=2;while(draft.Profiles.Any(p=>String.Equals(p.Name.Trim(),unique,StringComparison.OrdinalIgnoreCase)))unique="Новый профиль "+i++;var item=new LaunchProfile{Name=unique};draft.Profiles.Add(item);RebuildProfiles(item.Id);name.Focus();name.SelectAll();};
+            delete.Click+=(s,e)=>{if(current==null)return;if(MessageBox.Show(this,"Удалить профиль «"+current.Name+"»? Приложения останутся в каталоге.","Удалить профиль",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;DeleteCurrent();};
+            ok.Click+=(s,e)=>{try{
+                foreach(var p in draft.Profiles)p.Name=p.Name.Trim();
+                Store.ValidateCatalog(draft);apply?.Invoke(draft,startup.Checked);DialogResult=DialogResult.OK;Close();
+            }catch(Exception ex){MessageBox.Show(this,ex.Message,"Проверка профилей",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
+            RebuildProfiles(draft.AutoStartProfileId??draft.Profiles.FirstOrDefault()?.Id);
+            InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
+            if(remember)RememberPlacement("profiles-window.txt");
+        }
+        internal void FitWorkArea(){
+            var area=Screen.FromControl(this).WorkingArea;
+            if(area.IsEmpty)return;
+            MinimumSize=new Size(Math.Min((int)Math.Round(600*DeviceDpi/96f),area.Width),Math.Min((int)Math.Round(680*DeviceDpi/96f),area.Height));
+            int width=Math.Min(Width,area.Width),height=Math.Min(Height,area.Height);
+            int x=Math.Max(area.Left,Math.Min(Left,area.Right-width)),y=Math.Max(area.Top,Math.Min(Top,area.Bottom-height));
+            var bounds=new Rectangle(x,y,width,height);if(Bounds!=bounds)Bounds=bounds;
+        }
+        void RebuildProfiles(string id){
+            updating=true;selector.Items.Clear();foreach(var p in draft.Profiles)selector.Items.Add(p);
+            selector.SelectedItem=draft.Profiles.FirstOrDefault(p=>p.Id==id)??draft.Profiles.FirstOrDefault();updating=false;
+            SelectProfile(selector.SelectedItem as LaunchProfile);RebuildAuto();
+        }
+        void SelectProfile(LaunchProfile p){
+            current=p;updating=true;
+            name.Text=p?.Name??"";name.Enabled=p!=null;members.Enabled=p!=null;search.Enabled=p!=null;delete.Enabled=p!=null;create.Enabled=draft.Profiles.Count<32;
+            updating=false;FillMembers();
+        }
+        void FillMembers(){
+            updating=true;members.BeginUpdate();
+            try{
+                members.Items.Clear();
+                if(current!=null)foreach(var e in draft.Entries.Where(x=>x.Kind!="shortcut"&&(x.Name+" "+x.Category).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0))
+                    members.Items.Add(new Member{Entry=e},current.EntryIds.Contains(e.Id));
+                members.ClearSelected();if(members.Items.Count>0)members.TopIndex=0;
+            }finally{members.EndUpdate();updating=false;}
+            UpdateCount();
+        }
+        void UpdateCount(){
+            int total=draft.Entries.Count(e=>e.Kind!="shortcut");
+            count.Text=current==null?"Создайте профиль": "Выбрано: "+current.EntryIds.Count+" из "+total+(String.IsNullOrEmpty(search.Text)?"":" · Найдено: "+members.Items.Count);
+        }
+        void UpdateStartupStatus(){
+            autoSelector.Enabled=startup.Checked;
+            var p=draft.Profiles.FirstOrDefault(x=>x.Id==draft.AutoStartProfileId);
+            startupStatus.Text=!startup.Checked?"Автозапуск выключен. Выбранный профиль сохранится.":p==null?"При входе запустится только Launcher (в трее).":"При входе будет запущено приложений: "+p.EntryIds.Count;
+        }
+        void RebuildAuto(){
+            updating=true;autoSelector.Items.Clear();autoSelector.Items.Add(new Choice{Name="Не запускать профиль"});
+            foreach(var p in draft.Profiles)autoSelector.Items.Add(new Choice{Id=p.Id,Name=String.IsNullOrWhiteSpace(p.Name)?"(без имени)":p.Name});
+            autoSelector.SelectedItem=autoSelector.Items.Cast<Choice>().FirstOrDefault(c=>c.Id==draft.AutoStartProfileId)??(Choice)autoSelector.Items[0];
+            updating=false;UpdateStartupStatus();
+        }
+        internal void DeleteCurrent(){
+            if(current==null)return;
+            if(draft.AutoStartProfileId==current.Id)draft.AutoStartProfileId=null;
+            draft.Profiles.Remove(current);RebuildProfiles(null);
+        }
+    }
+}

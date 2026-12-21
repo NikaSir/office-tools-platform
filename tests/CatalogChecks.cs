@@ -1,0 +1,138 @@
+using OfficeTools;
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+
+class CatalogChecks {
+ static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
+ static void Reject(Action action){try{action();}catch(InvalidDataException){return;}throw new Exception("Expected rejection.");}
+ static int Main(string[] args){
+  var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
+  try{
+   var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
+   Layout.Ensure(layout);
+   var marker=Path.Combine(layout,"Config","Launcher","keep.txt");File.WriteAllText(marker,"keep");
+   Layout.Ensure(layout);
+   Check(Layout.Directories.All(d=>Directory.Exists(Path.Combine(layout,d)))&&File.ReadAllText(marker)=="keep","Idempotent layout");
+   var internalPath=Path.Combine(layout,"Apps","Office Agenda","OfficeAgenda.exe");
+   var encoded=Layout.Encode(layout,internalPath);
+   Check(encoded=="./Apps/Office Agenda/OfficeAgenda.exe"&&Layout.Resolve(layout,encoded)==internalPath,"Relative path");
+   File.WriteAllText(internalPath,"test");
+   var ticker=Path.Combine(layout,"Apps","Office Mail Ticker","OfficeMailTicker.exe");File.WriteAllText(ticker,"test");
+   File.WriteAllText(Path.Combine(layout,"Apps","Office Link","Setup.exe"),"ignored");
+   var found=AppDiscovery.FindNew(layout,new Entry[0]);Check(found.Count==2,"Automatic discovery failed");
+   Check(found.All(x=>x.Category=="Office Tools"&&!x.Profile)&&found.Single(x=>x.Name=="Office Agenda").Runtime=="desktop10-x64"&&found.Single(x=>x.Name=="Office Mail Ticker").Runtime=="","Discovery runtime/profile contract");
+   Check(AppDiscovery.FindNew(layout,found).Count==0,"Repeated discovery duplicates");
+   var manual=new Entry{Name="My ticker",Target=ticker,Category="My category",Profile=true};
+   Check(AppDiscovery.FindNew(layout,new[]{manual}).Count==1&&manual.Name=="My ticker"&&manual.Profile,"Manual entry preserved");
+   File.Delete(ticker);var version=Path.Combine(layout,"Apps","Office Mail Ticker","0.4.56");Directory.CreateDirectory(version);File.WriteAllText(Path.Combine(version,"OfficeMailTicker.exe"),"test");
+   Check(AppDiscovery.FindNew(layout,new Entry[0]).Count==2,"One-level archive folder discovery");
+   var other=Path.Combine(layout,"Apps","Office Mail Ticker","0.4.57");Directory.CreateDirectory(other);File.WriteAllText(Path.Combine(other,"OfficeMailTicker.exe"),"test");
+   Check(AppDiscovery.FindNew(layout,new Entry[0]).Count==1,"Ambiguous candidates must not be selected");
+   var moved=Path.Combine(Path.GetDirectoryName(path),"Moved");
+   Check(Layout.Resolve(moved,encoded)==Path.Combine(moved,"Apps","Office Agenda","OfficeAgenda.exe"),"Moved root");
+   Reject(()=>Layout.Resolve(layout,"./Apps/../../escape.exe"));
+   Check(RuntimeLocator.Find(layout,null)==null,"Missing runtime");
+   var data=new Catalog();
+   for(int i=0;i<125;i++)data.Entries.Add(new Entry{Name="Программа "+i,Category="Инженерия",Target=@"C:\Program Files\Тест\app.exe",Args=new[]{"параметр "+i,"quote\"value","C:\\path with spaces\\"},Profile=i%2==0});
+   data.Entries.Add(new Entry{Name="UNC",Kind="folder",Target=@"\\server\share\Папка"});
+   data.Entries.Add(new Entry{Name="Web",Kind="web",Target="https://example.org"});
+   Store.Save(path,data);var loaded=Store.Load(path);
+   Check(loaded.Entries.Count==127,"Roundtrip count");
+   Check(loaded.Entries[0].Name=="Программа 0"&&loaded.Entries[0].Args.SequenceEqual(data.Entries[0].Args),"Unicode and arguments");
+   Check(loaded.Entries[125].Target==@"\\server\share\Папка","UNC");
+   Check(!Store.Equivalent(loaded.Entries[0],loaded.Entries[1]),"Different arguments distinct");
+   Check(Store.Equivalent(loaded.Entries[0],data.Entries[0]),"Same command duplicate");
+   Check(Store.Quote("a b")=="\"a b\"","Space quoting");
+   Check(Store.Quote("x\"y")=="\"x\\\"y\"","Quote escaping");
+   Check(Store.Quote("C:\\x y\\")=="\"C:\\x y\\\\\"","Trailing backslash quoting");
+   Reject(()=>Store.Validate(new Entry{Name="Bad",Kind="web",Target="file:///C:/test"}));
+   Reject(()=>Store.Validate(new Entry{Name="Bad",Target="relative.exe"}));
+   Reject(()=>Store.Validate(new Entry{Name="Bad",Kind="portable",Target=@"C:\Windows\notepad.exe"}));
+   Reject(()=>Store.Validate(new Entry{Name="Bad",Target=@"\\?\C:\app.exe"}));
+   Check(Store.Status(new Entry{Name="Missing",Target=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString()+".exe")})=="Недоступно","Missing target");
+   loaded.Entries.RemoveAt(0);Store.Save(path,loaded);
+   Check(File.Exists(path+".bak")&&Store.Load(path+".bak").Entries.Count==127&&Store.Load(path).Entries.Count==126,"Atomic backup");
+   var v1=Path.Combine(Path.GetDirectoryName(path),"legacy.json");
+   var a=new Entry{Name="Legacy",Target=@"C:\Windows\notepad.exe",Profile=true};
+   var legacy=new Catalog{Version=1,ProfileName="Рабочий",StartProfile=true,Profiles=null,Entries=new List<Entry>{a,new Entry{Name="Shortcut",Kind="shortcut",Target=@"C:\test.lnk",Profile=true}}};
+   using(var stream=File.Create(v1))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,legacy);
+   var original=File.ReadAllBytes(v1);var migrated=Store.Load(v1);
+   Check(migrated.Version==2&&migrated.Profiles.Count==1&&migrated.AutoStartProfileId==migrated.Profiles[0].Id&&migrated.LaunchEntries(migrated.AutoStartProfileId).Single().Id==a.Id,"v1 migration");
+   Check(File.ReadAllBytes(v1).SequenceEqual(original),"Load never overwrites legacy");
+   var next=new LaunchProfile{Name="Документы"};migrated.Profiles.Add(next);migrated.SetMembership(a.Id,migrated.Profiles.Select(p=>p.Id));migrated.AutoStartProfileId=next.Id;
+   Store.Save(v1,migrated);var saved=Store.Load(v1);
+   Check(saved.Profiles.Count==2&&saved.LaunchEntries(next.Id).Single().Id==a.Id&&saved.AutoStartProfileId==next.Id,"Multiple profiles roundtrip");
+   Check(saved.StartupProfile(true,true)==next.Id&&saved.StartupProfile(false,true)==null&&saved.StartupProfile(true,false)==null,"Startup launches only selected profile when enabled");
+   saved.Profiles[1].EntryIds.Clear();Check(saved.StartupProfile(true,true)==null,"Empty startup profile is ignored");saved.Profiles[1].EntryIds.Add(a.Id);
+   Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Original migration backup");
+   saved.Profiles[1].Name="рабочий";Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].Name="Документы";
+   saved.Profiles[1].EntryIds.Add(Guid.NewGuid().ToString("N"));Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].EntryIds.RemoveAt(1);
+   saved.Profiles.RemoveAt(1);Reject(()=>Store.ValidateCatalog(saved));saved.AutoStartProfileId=null;Store.Save(v1,saved);
+   Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Migration backup survives later saves");
+   var install=Path.Combine(Path.GetDirectoryName(path),"Office16");Directory.CreateDirectory(install);
+   File.WriteAllText(Path.Combine(install,"WINWORD.EXE"),"fixture");File.WriteAllText(Path.Combine(install,"EXCEL.EXE"),"fixture");
+   Func<string,IEnumerable<string>> fake=exe=>new[]{Path.Combine(install,"wrong.exe"),Path.Combine(install,exe)};
+   var office=OfficeDiscovery.FindNew(layout,new Entry[0],fake);
+   Check(office.Count==2&&office.All(e=>e.Category=="MSOffice"&&!e.Profile&&e.Runtime==""),"MSOffice discovery");
+   Check(OfficeDiscovery.FindNew(layout,office,fake).Count==0,"MSOffice deduplication");
+   Check(OfficeDiscovery.FindNew(layout,new[]{office[0]},fake).Count==1,"MSOffice retains manually added targets");
+   // Simulate an existing beta010 catalog without the optional preset marker.
+   var oldCatalog=new Catalog{SeededPresets=null};
+   var oldPath=Path.Combine(Path.GetDirectoryName(path),"beta010.json");
+   using(var stream=File.Create(oldPath))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,oldCatalog);
+   var seeded=Store.Load(oldPath);Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
+   var work=seeded.Profiles[0];seeded.AutoStartProfileId=work.Id;
+   Check(!ProfilePresets.Ensure(layout,seeded),"No empty presets with no applications");
+   // Existing fixture files from AppDiscovery and OfficeDiscovery; recreate canonical ticker at direct path.
+   File.WriteAllText(ticker,"test");
+   var agendaEntry=new Entry{Name="Agenda",Target=internalPath,Category="Office Tools"};
+   var tickerEntry=new Entry{Name="Mail Ticker",Target=ticker,Category="Office Tools"};
+   seeded.Entries.AddRange(new[]{agendaEntry,tickerEntry});seeded.Entries.AddRange(office);
+   work.EntryIds.Add(tickerEntry.Id);
+   var outlook=Path.Combine(install,"OUTLOOK.EXE");File.WriteAllText(outlook,"fixture");
+   var powerpoint=Path.Combine(install,"POWERPNT.EXE");File.WriteAllText(powerpoint,"fixture");
+   var outlookEntry=new Entry{Name="Microsoft Outlook",Category="MSOffice",Target=outlook};
+   var pptEntry=new Entry{Name="Microsoft PowerPoint",Category="MSOffice",Target=powerpoint};
+   seeded.Entries.AddRange(new[]{outlookEntry,pptEntry});
+   // Arguments are never copied into presets; ambiguous commands cannot be selected.
+   seeded.Entries.Add(new Entry{Name="Word with arguments",Category="MSOffice",Target=office[0].Target,Args=new[]{"custom"}});
+   Check(ProfilePresets.Ensure(layout,seeded)&&seeded.Profiles.Count==5,"Four presets created");
+   Func<string,LaunchProfile> byName=n=>seeded.Profiles.Single(p=>p.Name==n);
+   Check(byName("Автозагрузка").EntryIds.SequenceEqual(new[]{agendaEntry.Id,tickerEntry.Id}),"Startup preset contains only Office Tools background utilities");
+   Check(byName("Почта и календарь").EntryIds.Count==3&&byName("Документы").EntryIds.Count==3&&byName("Совещания").EntryIds.Count==3,"Preset contents");
+   Check(seeded.AutoStartProfileId==work.Id&&work.EntryIds.SequenceEqual(new[]{tickerEntry.Id}),"Existing profile and autostart untouched");
+   Check(!ProfilePresets.Ensure(layout,seeded),"Preset creation is idempotent");
+   seeded.Profiles.Remove(byName("Автозагрузка"));byName("Документы").Name="Мои документы";byName("Мои документы").EntryIds.Clear();
+   Store.Save(oldPath,seeded);seeded=Store.Load(oldPath);
+   Check(!ProfilePresets.Ensure(layout,seeded)&&seeded.Profiles.Count==4&&seeded.Profiles.Single(p=>p.Name=="Мои документы").EntryIds.Count==0,"Deletion, rename, edits survive restart");
+   var collision=new Catalog{Entries=new List<Entry>(seeded.Entries)};
+   collision.Profiles.Add(new LaunchProfile{Name="Автозагрузка",EntryIds=new List<string>{pptEntry.Id}});
+   ProfilePresets.Ensure(layout,collision);Check(collision.Profiles.Single(p=>p.Name=="Автозагрузка").EntryIds.SequenceEqual(new[]{pptEntry.Id}),"Existing same-name profile is untouched");
+   var delayed=new Catalog{Entries=new List<Entry>{agendaEntry}};
+   Check(ProfilePresets.Ensure(layout,delayed)&&delayed.Profiles.Count==4&&!delayed.SeededPresets.Contains("documents"),"Unavailable preset deferred");
+   delayed.Entries.AddRange(office);Check(ProfilePresets.Ensure(layout,delayed)&&delayed.Profiles.Count==5&&delayed.Profiles.Single(p=>p.Name=="Автозагрузка").EntryIds.Count==1,"Later detection creates missing preset without changing previous ones");
+   var limit=new Catalog{Entries=new List<Entry>(seeded.Entries)};for(int z=1;z<32;z++)limit.Profiles.Add(new LaunchProfile{Name="Custom "+z});
+   Check(!ProfilePresets.Ensure(layout,limit)&&limit.Profiles.Count==32,"Presets respect catalog profile limit");
+   Console.WriteLine("Preset checks passed: four predefined profiles, safe startup, deferred discovery, old catalog, idempotency, collision, deletion, rename and limit.");
+   if(args.Length==2){
+    var rt=RuntimeLocator.Find(args[0],null);
+    Check(rt!=null&&rt.Local&&rt.Version.ToString()=="10.0.16","Local runtime detection");
+    var p=new ProcessStartInfo(args[1]){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
+    p.EnvironmentVariables["DOTNET_ROOT_X64"]="C:\\invalid";RuntimeLocator.Apply(p,rt);
+    Check(!p.EnvironmentVariables.ContainsKey("DOTNET_ROOT_X64")&&p.EnvironmentVariables["DOTNET_ROOT"]==rt.Root,"Child environment");
+    using(var process=Process.Start(p)){
+      var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
+      if(!process.WaitForExit(20000)){process.Kill();throw new Exception("Probe timeout");}
+      string output=stdout.GetAwaiter().GetResult();
+      Check(process.ExitCode==0&&output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Length==2&&output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).All(line=>line.StartsWith(rt.Root,StringComparison.OrdinalIgnoreCase)),"Probe actual local framework paths: "+output+stderr.GetAwaiter().GetResult());
+      Console.WriteLine(output);
+    }
+   }
+   Console.WriteLine("Catalog checks passed: 127 records, Unicode, spaces, UNC, argument handling, duplicate, validation, backup, missing target.");
+   return 0;
+  }finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}
+ }
+}
