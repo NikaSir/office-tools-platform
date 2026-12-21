@@ -1,0 +1,31 @@
+name: Explorer Outlook prototype
+on:
+  pull_request:
+    paths:
+      - 'modules/explorer-outlook/**'
+      - '.github/workflows/explorer-outlook.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test without Outlook
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          call modules\explorer-outlook\Test.cmd
+      - name: Check manifest CLSID and file-only registration
+        shell: pwsh
+        run: |
+          [xml]$m = Get-Content modules/explorer-outlook/AppxManifest.template.xml -Raw
+          $class = $m.SelectSingleNode("//*[local-name()='Class']")
+          $verb = $m.SelectSingleNode("//*[local-name()='Verb']")
+          if ($class.Id -ne $verb.Clsid -or $verb.ParentNode.Type -ne '*') { throw 'Registration mismatch' }
+          if ($class.Path -ne 'OfficeExplorerOutlook.dll') { throw 'DLL mismatch' }
+          if ($m.Package.Identity.ProcessorArchitecture -ne 'x64') { throw 'Architecture mismatch' }
