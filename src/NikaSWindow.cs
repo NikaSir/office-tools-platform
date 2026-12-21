@@ -59,7 +59,7 @@ namespace OfficeTools
                 return;
             header = BuildHeader();
             Controls.Add(header);
-            Controls.Add(headerUnderlay);
+            headerUnderlay.Dispose();
             SizeGripStyle = SizeGripStyle.Hide;
             resizeGrip = new CornerResizeGrip(this);
             Controls.Add(resizeGrip);
@@ -141,6 +141,7 @@ namespace OfficeTools
             bool showMaximize = ControlBox && MaximizeBox;
             var titleBar = new TableLayoutPanel
             {
+                Name = "NikaSHeader",
                 Dock = DockStyle.Top,
                 Height = 53,
                 BackColor = HeaderBackground,
@@ -231,9 +232,7 @@ namespace OfficeTools
             if (maximizeButton != null)
                 maximizeButton.Dark = dark;
             header.Visible = styled;
-            headerUnderlay.BackColor = header.BackColor;
-            UpdateHeaderUnderlay();
-            headerUnderlay.Visible = styled;
+
             if (resizeGrip != null)
                 resizeGrip.Invalidate();
             if (IsHandleCreated)
@@ -309,7 +308,7 @@ namespace OfficeTools
 
         private void UpdateHeaderUnderlay()
         {
-            if (!chromeStyled || header == null || headerUnderlay == null)
+            if (!chromeStyled || header == null || headerUnderlay == null || headerUnderlay.IsDisposed)
                 return;
 
             Rectangle bounds = new Rectangle(0, 0, ClientSize.Width, header.Bottom);

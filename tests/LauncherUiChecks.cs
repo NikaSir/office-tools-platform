@@ -13,8 +13,19 @@ namespace OfficeTools {
         static Entry Item(string id,string name,string path,string category){return new Entry{Id=id,Name=name,Target=path,Category=category,Kind="external-exe"};}
         static void Pump(){Application.DoEvents();}
         static void Capture(Control control,string path){
+            Pump();Thread.Sleep(120);Pump();
             using(var image=new Bitmap(control.Width,control.Height)){
-                control.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
+                var origin=control is Form ? ((Form)control).Location : control.PointToScreen(Point.Empty);
+                bool live=false;
+                try{
+                    using(var graphics=Graphics.FromImage(image))graphics.CopyFromScreen(origin,Point.Empty,image.Size);
+                    // A non-interactive runner may have no desktop. Capture a true control render instead.
+                    var colors=new HashSet<int>();for(int y=0;y<image.Height;y+=5)for(int x=0;x<image.Width;x+=5)colors.Add(image.GetPixel(x,y).ToArgb());
+                    live=colors.Count>16;
+                }catch(System.ComponentModel.Win32Exception){}
+                if(!live)control.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
+                Console.WriteLine(Path.GetFileName(path)+": "+(live?"screen capture":"control render"));
+                image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
             }
         }
         static void Cards(FlowLayoutPanel panel,int count){
@@ -45,10 +56,11 @@ namespace OfficeTools {
                     toggle.PerformClick();Pump();Cards(cards,4);
                     form.Size=new Size(650,430);Pump();Cards(cards,4);
                     form.Size=new Size(880,620);Pump();Cards(cards,4);
-                    var artwork=Find<PictureBox>(form,"LauncherArtwork");
+                    var header=Find<TableLayoutPanel>(form,"NikaSHeader");Check(header.Visible&&header.Height>30,"NikaS header missing");
+                    var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta006-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta007-");
                     using(var profile=new ProfileDialog("Рабочий",false,false,form.Icon,false)){
                         profile.Show(form);Pump();
                         Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");

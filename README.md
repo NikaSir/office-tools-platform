@@ -1,6 +1,6 @@
 # Office Launcher / Office Tools Platform
 
-**0.1.0-beta006 — экспериментальная первая версия**, Windows x64, .NET Framework 4.8 или совместимая более новая версия Framework. Отдельная .NET Desktop Runtime 10 нужна только компактной Office Agenda, а не Launcher.
+**0.1.0-beta007 — экспериментальная первая версия**, Windows x64, .NET Framework 4.8 или совместимая более новая версия Framework. Отдельная .NET Desktop Runtime 10 нужна только компактной Office Agenda, а не Launcher.
 
 ## Оформление NikaS
 

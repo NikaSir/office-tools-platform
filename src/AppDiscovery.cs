@@ -19,7 +19,8 @@ namespace OfficeTools {
             var direct=Path.Combine(folder,exe);if(Local(direct,false))return direct;
             // Accept one unpacked/version subdirectory, never guess between several versions.
             try{
-                var candidates=Directory.EnumerateDirectories(folder).Take(101).Where(p=>Local(p,true)).Select(p=>Path.Combine(p,exe)).Where(p=>Local(p,false)).Take(2).ToArray();
+                var folders=Directory.EnumerateDirectories(folder).Take(101).ToArray();if(folders.Length>100)return null;
+                var candidates=folders.Where(p=>Local(p,true)).Select(p=>Path.Combine(p,exe)).Where(p=>Local(p,false)).Take(2).ToArray();
                 return candidates.Length==1?candidates[0]:null;
             }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
         }
