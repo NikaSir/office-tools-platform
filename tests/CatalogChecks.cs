@@ -19,6 +19,18 @@ class CatalogChecks {
    var internalPath=Path.Combine(layout,"Apps","Office Agenda","OfficeAgenda.exe");
    var encoded=Layout.Encode(layout,internalPath);
    Check(encoded=="./Apps/Office Agenda/OfficeAgenda.exe"&&Layout.Resolve(layout,encoded)==internalPath,"Relative path");
+   File.WriteAllText(internalPath,"test");
+   var ticker=Path.Combine(layout,"Apps","Office Mail Ticker","OfficeMailTicker.exe");File.WriteAllText(ticker,"test");
+   File.WriteAllText(Path.Combine(layout,"Apps","Office Link","Setup.exe"),"ignored");
+   var found=AppDiscovery.FindNew(layout,new Entry[0]);Check(found.Count==2,"Automatic discovery failed");
+   Check(found.All(x=>x.Category=="Office Tools"&&!x.Profile)&&found.Single(x=>x.Name=="Office Agenda").Runtime=="desktop10-x64"&&found.Single(x=>x.Name=="Office Mail Ticker").Runtime=="","Discovery runtime/profile contract");
+   Check(AppDiscovery.FindNew(layout,found).Count==0,"Repeated discovery duplicates");
+   var manual=new Entry{Name="My ticker",Target=ticker,Category="My category",Profile=true};
+   Check(AppDiscovery.FindNew(layout,new[]{manual}).Count==1&&manual.Name=="My ticker"&&manual.Profile,"Manual entry preserved");
+   File.Delete(ticker);var version=Path.Combine(layout,"Apps","Office Mail Ticker","0.4.56");Directory.CreateDirectory(version);File.WriteAllText(Path.Combine(version,"OfficeMailTicker.exe"),"test");
+   Check(AppDiscovery.FindNew(layout,new Entry[0]).Count==2,"One-level archive folder discovery");
+   var other=Path.Combine(layout,"Apps","Office Mail Ticker","0.4.57");Directory.CreateDirectory(other);File.WriteAllText(Path.Combine(other,"OfficeMailTicker.exe"),"test");
+   Check(AppDiscovery.FindNew(layout,new Entry[0]).Count==1,"Ambiguous candidates must not be selected");
    var moved=Path.Combine(Path.GetDirectoryName(path),"Moved");
    Check(Layout.Resolve(moved,encoded)==Path.Combine(moved,"Apps","Office Agenda","OfficeAgenda.exe"),"Moved root");
    Reject(()=>Layout.Resolve(layout,"./Apps/../../escape.exe"));

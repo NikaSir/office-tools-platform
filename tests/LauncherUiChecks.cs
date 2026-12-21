@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 namespace OfficeTools {
@@ -11,6 +12,11 @@ namespace OfficeTools {
         static T Find<T>(Control c,string name) where T:Control{return (T)c.Controls.Find(name,true).Single();}
         static Entry Item(string id,string name,string path,string category){return new Entry{Id=id,Name=name,Target=path,Category=category,Kind="external-exe"};}
         static void Pump(){Application.DoEvents();}
+        static void Capture(Control control,string path){
+            using(var image=new Bitmap(control.Width,control.Height)){
+                control.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
         static void Cards(FlowLayoutPanel panel,int count){
             var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
             foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(bmp.GetPixel(bmp.Width/2,bmp.Height/2).A>0,"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
@@ -41,9 +47,22 @@ namespace OfficeTools {
                     form.Size=new Size(880,620);Pump();Cards(cards,4);
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
-                    using(var screenshot=new Bitmap(form.Width,form.Height)){
-                        form.DrawToBitmap(screenshot,new Rectangle(0,0,screenshot.Width,screenshot.Height));screenshot.Save(args[0],System.Drawing.Imaging.ImageFormat.Png);
+                    Capture(form,args[0]);
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta006-");
+                    using(var profile=new ProfileDialog("Рабочий",false,false,form.Icon,false)){
+                        profile.Show(form);Pump();
+                        Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
+                        var name=Find<TextBox>(profile,"ProfileName");Check(name.Text=="Рабочий","Profile draft missing");
+                        Check(profile.CancelButton!=null&&profile.AcceptButton!=null,"Missing keyboard commands");
+                        Capture(profile,prefix+"profile.png");profile.Close();
                     }
+                    using(var entry=new EntryDialog(catalog.Entries[1],null,false)){
+                        entry.Show(form);Pump();Check(Find<Panel>(entry,"DialogFooter").Visible,"Editor footer missing");
+                        Capture(entry,prefix+"entry.png");entry.Close();
+                    }
+                    var menu=form.TrayMenuForChecks;Check(menu.Font.Name=="Segoe UI"&&menu.Font.SizeInPoints==10,"Tray font differs from Mail Ticker");
+                    Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");
+                    menu.Show(form,new Point(40,40));Pump();Capture(menu,prefix+"tray.png");menu.Close();Pump();
                     form.Close();
                 }
                 Console.WriteLine("Real WinForms window: cards, owned artwork, search, filters, table and resizing passed.");return 0;

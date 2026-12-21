@@ -25,7 +25,7 @@ namespace OfficeTools {
             }
         }
     }
-    sealed class Launcher:Form {
+    sealed class Launcher:NikaSWindow {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
         readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
@@ -35,6 +35,9 @@ namespace OfficeTools {
         readonly Icon trayIcon=Brand.Load("launcher",32);
         readonly ContextMenuStrip cardMenu=new ContextMenuStrip(), actionsMenu=new ContextMenuStrip();
         readonly List<Button> filters=new List<Button>();
+        readonly ContextMenuStrip trayMenu=new ContextMenuStrip();
+        readonly Font menuFont=new Font("Segoe UI",10f);
+        readonly bool isDemo;
         Button viewButton;
         string filter="Все", selectedId;
         int page=0;
@@ -42,7 +45,7 @@ namespace OfficeTools {
         readonly Button prevPage=new Button{Text="‹",AutoSize=true,AccessibleName="Предыдущая страница"}, nextPage=new Button{Text="›",AutoSize=true,AccessibleName="Следующая страница"};
         readonly Label pageLabel=new Label{AutoSize=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(8,10,8,0)};
         public Launcher(EventWaitHandle reveal,bool minimized,Catalog demo=null) {
-            this.reveal=reveal;this.minimized=minimized;
+            this.reveal=reveal;this.minimized=minimized;isDemo=demo!=null;
             Text="Office Tools Launcher"; Icon=brandIcon; Size=new Size(880,620); MinimumSize=new Size(650,430); AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen; Brand.FormStyle(this);
             try {catalog=demo??Store.Load(file);
                 string legacy=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OfficeTools","Catalog","catalog.json");
@@ -52,22 +55,24 @@ namespace OfficeTools {
             var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(24)};
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var header=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,16)};
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var artwork=new PictureBox{Name="LauncherArtwork",Size=new Size(52,52),SizeMode=PictureBoxSizeMode.Zoom,Image=Brand.Artwork("launcher",64),Margin=new Padding(0,0,12,0)};
-            var headerBitmap=artwork.Image;artwork.Disposed+=(sender,args)=>headerBitmap.Dispose();header.Controls.Add(artwork,0,0);
-            var heading=new Label{Text="Office Tools Launcher",Font=new Font("Segoe UI Semibold",18F),AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,9,0,0)};
-            header.Controls.Add(heading,1,0);
-            var commands=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0,8,0,0),Anchor=AnchorStyles.Right|AnchorStyles.Top};
-            var add=AddButton(commands,"+ Добавить",()=>Add(null));var more=AddButton(commands,"⋯",()=>{});more.AccessibleName="Дополнительные команды";more.Click+=(sender,args)=>actionsMenu.Show(more,new Point(0,more.Height));header.Controls.Add(commands,2,0);
+            var header=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,12)};
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var heading=new Label{Text="Рабочее пространство",Font=new Font("Segoe UI Semibold",14F),AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,7,0,0)};
+            header.Controls.Add(heading,0,0);
+            var commands=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty,Anchor=AnchorStyles.Right|AnchorStyles.Top};
+            var add=AddButton(commands,"+ Добавить",()=>Add(null));var more=AddButton(commands,"⋯",()=>{});more.AccessibleName="Дополнительные команды";more.MinimumSize=new Size(46,34);more.Click+=(sender,args)=>actionsMenu.Show(more,new Point(0,more.Height));header.Controls.Add(commands,1,0);
             root.Controls.Add(header,0,0);
             var searchRow=new TableLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,12)};
             searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            searchRow.Controls.Add(new Label{Text="Поиск",AutoSize=true,Margin=new Padding(0,6,12,0)},0,0);
+            searchRow.Controls.Add(new Label{Text="Поиск приложений",AutoSize=true,Margin=new Padding(0,6,12,0)},0,0);
             search.Name="ApplicationSearch";search.Dock=DockStyle.Fill;search.AccessibleName="Поиск приложений";search.Margin=new Padding(0,2,0,2);searchRow.Controls.Add(search,1,0);root.Controls.Add(searchRow,0,1);
             var tabs=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=new Padding(0,0,0,12)};
             foreach(string label in new[]{"Все","Office Tools","Внешние"}){var key=label;var tab=AddButton(tabs,key,()=>{filter=key;page=0;StyleTabs();RefreshItems();});tab.Tag=key;filters.Add(tab);}
-            viewButton=AddButton(tabs,"Таблица",()=>SwitchView());viewButton.Name="ViewToggle";root.Controls.Add(tabs,0,2);
+            var tabBar=new TableLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,ColumnCount=2,Margin=new Padding(0,0,0,12)};
+            tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tabs.Margin=Padding.Empty;tabBar.Controls.Add(tabs,0,0);
+            var viewBar=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,Margin=Padding.Empty};
+            viewButton=AddButton(viewBar,"Таблица",()=>SwitchView());viewButton.Name="ViewToggle";tabBar.Controls.Add(viewBar,1,0);root.Controls.Add(tabBar,0,2);
             var content=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)};
             cards.Name="ApplicationCards";cards.Dock=DockStyle.Fill;cards.AutoScroll=true;cards.WrapContents=true;cards.FlowDirection=FlowDirection.LeftToRight;cards.Padding=new Padding(0);cards.Margin=new Padding(0);cards.AllowDrop=true;
             list.Name="ApplicationTable";list.Dock=DockStyle.Fill;list.View=View.Details;list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.AllowDrop=true;
@@ -83,30 +88,54 @@ namespace OfficeTools {
             cardMenu.Opening+=(sender,args)=>{if(cardMenu.SourceControl is Button && cardMenu.SourceControl.Tag is Entry)selectedId=((Entry)cardMenu.SourceControl.Tag).Id;foreach(ToolStripItem item in cardMenu.Items)item.Enabled=Selected()!=null;};
             list.ContextMenuStrip=cardMenu;
             actionsMenu.Items.Add("Компоненты",null,(sender,args)=>Components());actionsMenu.Items.Add("Импорт portable",null,(sender,args)=>Import());actionsMenu.Items.Add("Изменить запись",null,(sender,args)=>Edit());actionsMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());actionsMenu.Items.Add("Профиль и автозапуск",null,(sender,args)=>ProfileSettings());actionsMenu.Items.Add("Запустить профиль",null,(sender,args)=>RunProfile());
+            actionsMenu.Items.Add(new ToolStripSeparator());actionsMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
             actionsMenu.Opening+=(sender,args)=>{actionsMenu.Items[2].Enabled=Selected()!=null;actionsMenu.Items[3].Enabled=Selected()!=null;};
             Brand.Apply(this);Brand.ButtonStyle(add,true);StyleTabs();
+            foreach(var menu in new[]{cardMenu,actionsMenu,trayMenu}){menu.Font=menuFont;menu.ShowImageMargin=true;}
+            trayMenu.Items.Add("Открыть Launcher",null,(sender,args)=>Reveal());
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("Запустить профиль",null,(sender,args)=>RunProfile());
+            trayMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
+            trayMenu.Items.Add("Компоненты…",null,(sender,args)=>WithWindow(Components));
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("Настройки…",null,(sender,args)=>WithWindow(ProfileSettings));
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("Выход",null,(sender,args)=>{exit=true;Close();});
             search.TextChanged+=(sender,args)=>{page=0;RefreshItems();};
             DpiChanged+=(sender,args)=>RefreshItems();
+            InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
             if(demo==null){
-                tray.Icon=trayIcon;tray.Text="Office Launcher";tray.Visible=true;
-                var menu=new ContextMenuStrip();menu.Items.Add("Открыть Launcher",null,(sender,args)=>Reveal());menu.Items.Add("Запустить профиль",null,(sender,args)=>RunProfile());menu.Items.Add("Выход",null,(sender,args)=>{exit=true;Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=(sender,args)=>Reveal();
+                RememberPlacement("launcher-window.txt");
+                tray.Icon=trayIcon;tray.Text="Office Tools Launcher "+Brand.Version;tray.ContextMenuStrip=trayMenu;tray.Visible=true;tray.DoubleClick+=(sender,args)=>Reveal();
                 signal.Interval=500;signal.Tick+=(sender,args)=>{if(reveal.WaitOne(0))Reveal();};signal.Start();
-                FormClosing+=(sender,args)=>{if(!exit&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;Hide();}};
+                FormClosing+=(sender,args)=>{if(!exit&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;SavePlacement(false);Hide();}};
                 Shown+=(sender,args)=>{if(minimized)Hide();if(minimized&&catalog.StartProfile)RunProfile();};
             }
+            if(!isDemo)Discover();
             RefreshItems();
         }
-        Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new Button{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
+        Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new NikaSSettingsButton{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
         int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
-        void StyleTabs(){foreach(var tab in filters){Brand.ButtonStyle(tab,false);if(!SystemInformation.HighContrast&&String.Equals((string)tab.Tag,filter)){tab.BackColor=Color.FromArgb(255,242,200);tab.FlatAppearance.BorderColor=Color.FromArgb(245,196,67);}tab.AccessibleName=tab.Text+(String.Equals((string)tab.Tag,filter)?" (выбрано)":"");}}
+        void StyleTabs(){foreach(var tab in filters){Brand.ButtonStyle(tab,false);var selected=String.Equals((string)tab.Tag,filter);if(tab is NikaSSettingsButton styled){styled.SelectedTab=selected;styled.Invalidate();}tab.AccessibleName=tab.Text+(selected?" (выбрано)":"");}}
+        void WithWindow(Action action){Reveal();action();}
+        internal ContextMenuStrip TrayMenuForChecks {get{return trayMenu;}}
         void SwitchView(){tableMode=!tableMode;list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();viewButton.Text=tableMode?"Карточки":"Таблица";RefreshItems();}
-        void Reveal(){Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
+        void Reveal(){if(!isDemo)Discover();Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
+        void Discover(){
+            if(isDemo)return;
+            try{
+                var added=AppDiscovery.FindNew(Store.Root,catalog.Entries);
+                if(added.Count==0)return;
+                var next=Copy();next.Entries.AddRange(added);
+                Store.Save(file,next);catalog=next;
+            }catch(Exception ex){Error(new IOException("Не удалось обновить каталог приложений: "+ex.Message,ex));}
+        }
         Entry Selected(){return catalog.Entries.FirstOrDefault(e=>e.Id==selectedId);}
         void ReloadCategories(){page=0;}
         bool Matches(Entry e){bool own=String.Equals(e.Category,"Office Tools",StringComparison.OrdinalIgnoreCase);return (filter=="Все"||(filter=="Office Tools"&&own)||(filter=="Внешние"&&!own))&&(e.Name+" "+e.Category+" "+e.Target).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0;}
         void ClearCards(){while(cards.Controls.Count>0){var c=cards.Controls[0];cards.Controls.Remove(c);c.Dispose();}}
         Button CreateCard(Entry entry,string state){
-            var bitmap=Brand.Artwork(Brand.Key(entry),Px(50));var b=new Button{Name="AppCard",Tag=entry,Image=bitmap,Text=entry.Name+"\n"+entry.Category+"\n"+state,TextImageRelation=TextImageRelation.ImageAboveText,ImageAlign=ContentAlignment.MiddleCenter,TextAlign=ContentAlignment.MiddleCenter,Size=new Size(Px(150),Px(158)),Margin=new Padding(0,0,Px(12),Px(12)),Padding=new Padding(Px(6)),AutoEllipsis=true,AccessibleName=entry.Name+", "+state,ContextMenuStrip=cardMenu};
+            var bitmap=Brand.Artwork(Brand.Key(entry),Px(50));var b=new LauncherCard(entry,state){Name="AppCard",Tag=entry,Image=bitmap,TextImageRelation=TextImageRelation.ImageAboveText,ImageAlign=ContentAlignment.MiddleCenter,TextAlign=ContentAlignment.MiddleCenter,Size=new Size(Px(158),Px(168)),Margin=new Padding(0,0,Px(12),Px(12)),Padding=new Padding(Px(6)),AutoEllipsis=true,AccessibleName=entry.Name+", "+state,ContextMenuStrip=cardMenu};
             Brand.CardStyle(b);b.Disposed+=(sender,args)=>bitmap.Dispose();b.MouseDown+=(sender,args)=>selectedId=entry.Id;b.Enter+=(sender,args)=>selectedId=entry.Id;
             b.Click+=(sender,args)=>{selectedId=entry.Id;LaunchSelected();};b.AllowDrop=true;b.DragEnter+=(sender,args)=>{if(args.Data.GetDataPresent(DataFormats.FileDrop))args.Effect=DragDropEffects.Copy;};b.DragDrop+=(sender,args)=>{var paths=(string[])args.Data.GetData(DataFormats.FileDrop);foreach(var path in paths.Take(20))Add(path);};return b;
         }
@@ -119,7 +148,7 @@ namespace OfficeTools {
                 if(tableMode){foreach(var e in visible){string st=SafeStatus(e);var row=new ListViewItem(new[]{e.Name,e.Category,e.Kind,st,e.Profile?"Да":""}){Tag=e};list.Items.Add(row);if(e.Id==selectedId)row.Selected=true;}}
                 else if(visible.Length==0){cards.Controls.Add(new Label{Text=catalog.Entries.Count==0?"Пока нет приложений. Нажмите «Добавить».":"По заданным условиям ничего не найдено.",AutoSize=true,Padding=new Padding(Px(8))});}
                 else foreach(var e in visible.Skip(page*PageSize).Take(PageSize))cards.Controls.Add(CreateCard(e,SafeStatus(e)));
-                var rt=RuntimeLocator.Current();status.Text=visible.Length+" из "+catalog.Entries.Count+" приложений • "+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption);
+                var rt=RuntimeLocator.Current();status.Text=visible.Length+" из "+catalog.Entries.Count+" приложений • "+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption)+" • "+Brand.Version;
                 prevPage.Visible=nextPage.Visible=pageLabel.Visible=!tableMode&&pages>1;prevPage.Enabled=page>0;nextPage.Enabled=page+1<pages;pageLabel.Text=(page+1)+" / "+pages;
             }finally{cards.ResumeLayout(true);list.EndUpdate();refreshing=false;}
         }
@@ -147,39 +176,32 @@ namespace OfficeTools {
         async void LaunchSelected(){var e=Selected();if(e==null)return;if(e.Kind=="shortcut"&&MessageBox.Show(this,"Открыть ярлык "+e.Target+"? Проверьте назначение ярлыка в свойствах Windows.","Открытие ярлыка",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RunOne(e);}
         async void RunProfile(){if(profileRunning)return;profileRunning=true;try{foreach(var e in catalog.Entries.Where(x=>x.Profile).ToArray()){if(e.Kind=="shortcut")continue;await RunOne(e);await Task.Delay(350);}}finally{profileRunning=false;}}
         void ProfileSettings(){
-            using(var d=new Form{Text="Профиль и автозапуск",Size=new Size(490,230),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
-                Brand.FormStyle(d);d.Icon=brandIcon;d.AutoScaleMode=AutoScaleMode.Dpi;d.Size=new Size(570,300);
-                var p=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(16)};d.Controls.Add(p);
-                var name=new TextBox{Width=420,Text=catalog.ProfileName};p.Controls.Add(new Label{Text="Имя профиля",AutoSize=true});p.Controls.Add(name);
-                var startup=new CheckBox{Text="Запускать Launcher вместе с Windows",AutoSize=true,Checked=Store.StartupEnabled()};var profile=new CheckBox{Text="При автозапуске Launcher запускать записи профиля",AutoSize=true,Checked=catalog.StartProfile};p.Controls.Add(startup);p.Controls.Add(profile);
-                p.Controls.Add(new Label{Text="Ярлыки LNK не запускаются автоматически.",AutoSize=true});
-                var ok=new Button{Text="Сохранить",DialogResult=DialogResult.OK,AutoSize=true};p.Controls.Add(ok);d.AcceptButton=ok;Brand.Apply(d);Brand.ButtonStyle(ok,true);
+            using(var d=new ProfileDialog(catalog.ProfileName,Store.StartupEnabled(),catalog.StartProfile,brandIcon,!isDemo)){
                 if(d.ShowDialog(this)!=DialogResult.OK)return;
-                var next=Copy();next.ProfileName=String.IsNullOrWhiteSpace(name.Text)?"Рабочий":name.Text;next.StartProfile=profile.Checked;
-                if(Commit(next)){try{Store.SetStartup(startup.Checked,Application.ExecutablePath);}catch(Exception ex){Error(ex);}}
+                var next=Copy();next.ProfileName=String.IsNullOrWhiteSpace(d.ProfileName)?"Рабочий":d.ProfileName;next.StartProfile=d.StartProfile;
+                if(Commit(next)){try{Store.SetStartup(d.Startup,Application.ExecutablePath);}catch(Exception ex){Error(ex);}}
             }
         }
-        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;var menu=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tray.Dispose();if(menu!=null)menu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
     }
-    sealed class EntryDialog:Form {
+    sealed class EntryDialog:NikaSWindow {
         readonly TextBox name=new TextBox(),target=new TextBox(),category=new TextBox(),args=new TextBox(),work=new TextBox();
-        readonly ComboBox kind=new ComboBox(),runtime=new ComboBox(); readonly CheckBox profile=new CheckBox(); readonly string id;
+        readonly ComboBox kind=new NikaSSettingsChoice(),runtime=new NikaSSettingsChoice(); readonly CheckBox profile=new NikaSSettingsCheckBox(); readonly string id;
         readonly Icon dialogIcon=Brand.Load("launcher",32);
         public Entry Result {get;private set;}
-        public EntryDialog(Entry old,string path){
+        public EntryDialog(Entry old,string path,bool remember=true){
             id=old==null?Guid.NewGuid().ToString("N"):old.Id;
             Text=old==null?"Добавить запись":"Изменить запись"; Icon=dialogIcon; Size=new Size(680,590);MinimumSize=new Size(550,480);StartPosition=FormStartPosition.CenterParent;AutoScaleMode=AutoScaleMode.Dpi;Brand.FormStyle(this);
-            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(12),AutoScroll=true};grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,140));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));Controls.Add(grid);
-            var heading=Brand.Heading(Text,dialogIcon);grid.RowCount=1;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.Controls.Add(heading,0,0);grid.SetColumnSpan(heading,2);
+            MinimizeBox=false;MaximizeBox=false;var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(20),AutoScroll=true};grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,140));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));Controls.Add(grid);
             kind.DropDownStyle=ComboBoxStyle.DropDownList;kind.Items.AddRange(new object[]{"external-exe","shortcut","web","file","folder","portable"});
             runtime.DropDownStyle=ComboBoxStyle.DropDownList;runtime.Items.AddRange(new object[]{"","desktop10-x64"});
             Func<string,string> infer=p=>Directory.Exists(p)?"folder":Path.GetExtension(p).Equals(".exe",StringComparison.OrdinalIgnoreCase)?"external-exe":Path.GetExtension(p).Equals(".lnk",StringComparison.OrdinalIgnoreCase)?"shortcut":"file";
             name.Text=old!=null?old.Name:path==null?"":Path.GetFileNameWithoutExtension(path);target.Text=old!=null?old.Target:path??"";category.Text=old!=null?old.Category:"Общие";kind.SelectedItem=old!=null?old.Kind:path==null?"external-exe":infer(path);args.Multiline=true;args.Height=70;args.Text=old!=null?String.Join(Environment.NewLine,old.Args):"";work.Text=old!=null?old.WorkingDirectory:"";runtime.SelectedItem=old!=null?old.Runtime:"";profile.Text="Включить в профиль";profile.Checked=old!=null&&old.Profile;
             Row(grid,"Название",name);Row(grid,"Тип",kind);Row(grid,"Категория",category);
-            var targetPanel=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=false};target.Width=280;targetPanel.Controls.Add(target);var browse=new Button{Text="…",AutoSize=true};browse.Click+=(s,e)=>{if((string)kind.SelectedItem=="folder"){using(var picker=new FolderBrowserDialog()){if(picker.ShowDialog(this)==DialogResult.OK)target.Text=picker.SelectedPath;}}else{using(var picker=new OpenFileDialog()){if(picker.ShowDialog(this)==DialogResult.OK){target.Text=picker.FileName;kind.SelectedItem=infer(picker.FileName);if(String.IsNullOrWhiteSpace(name.Text))name.Text=Path.GetFileNameWithoutExtension(picker.FileName);}}}};targetPanel.Controls.Add(browse);Row(grid,"Цель",targetPanel);
+            var targetPanel=new TableLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,ColumnCount=2,Margin=Padding.Empty};targetPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));targetPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));target.Dock=DockStyle.Fill;targetPanel.Controls.Add(target,0,0);var browse=new NikaSSettingsButton{Text="…",AutoSize=true};browse.Click+=(s,e)=>{if((string)kind.SelectedItem=="folder"){using(var picker=new FolderBrowserDialog()){if(picker.ShowDialog(this)==DialogResult.OK)target.Text=picker.SelectedPath;}}else{using(var picker=new OpenFileDialog()){if(picker.ShowDialog(this)==DialogResult.OK){target.Text=picker.FileName;kind.SelectedItem=infer(picker.FileName);if(String.IsNullOrWhiteSpace(name.Text))name.Text=Path.GetFileNameWithoutExtension(picker.FileName);}}}};targetPanel.Controls.Add(browse,1,0);Row(grid,"Цель",targetPanel);
             Row(grid,"Аргументы (по строке)",args);Row(grid,"Рабочая папка",work);Row(grid,"Зависимость",runtime);Row(grid,"Профиль",profile);
             if(old!=null&&old.Kind=="portable"){kind.Enabled=false;target.ReadOnly=true;browse.Enabled=false;}
-            var controls=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};var ok=new Button{Text="Сохранить",AutoSize=true};var cancel=new Button{Text="Отмена",DialogResult=DialogResult.Cancel,AutoSize=true};controls.Controls.Add(ok);controls.Controls.Add(cancel);Row(grid,"",controls);CancelButton=cancel;
+            var ok=new NikaSSettingsButton{Text="Сохранить",AutoSize=true};var cancel=new NikaSSettingsButton{Text="Отмена",DialogResult=DialogResult.Cancel,AutoSize=true};Controls.Add(DialogChrome.Footer(ok,cancel));CancelButton=cancel;
             ok.Click+=(s,e)=>{try{
                 var x=new Entry{Id=id,Name=name.Text.Trim(),Kind=(string)kind.SelectedItem,Target=target.Text.Trim(),Category=category.Text.Trim(),Args=args.Lines.Where(a=>a.Length>0).ToArray(),WorkingDirectory=work.Text.Trim(),Runtime=(string)runtime.SelectedItem,Profile=profile.Checked};
                 if(x.Kind!="web")x.Target=OfficeTools.Layout.Encode(Store.Root,x.Target);
@@ -187,7 +209,7 @@ namespace OfficeTools {
                 if(x.Kind=="portable"&&(old==null||old.Kind!="portable"))throw new InvalidOperationException("Используйте команду «Импорт portable».");
                 Store.Validate(x);if(x.Kind=="shortcut"&&x.Profile)throw new InvalidOperationException("Ярлыки LNK не поддерживаются в автоматическом профиле.");
                 Result=x;DialogResult=DialogResult.OK;Close();
-            }catch(Exception ex){MessageBox.Show(this,ex.Message,"Проверка записи",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};AcceptButton=ok;Brand.Apply(this);Brand.ButtonStyle(ok,true);
+            }catch(Exception ex){MessageBox.Show(this,ex.Message,"Проверка записи",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};AcceptButton=ok;Brand.Apply(this);Brand.ButtonStyle(ok,true);InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);if(remember)RememberPlacement("entry-window.txt");
         }
         protected override void Dispose(bool disposing){base.Dispose(disposing);if(disposing)dialogIcon.Dispose();}
         static void Row(TableLayoutPanel grid,string label,Control c){int r=grid.RowCount++;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new Padding(3,8,3,3)},0,r);c.Dock=DockStyle.Fill;grid.Controls.Add(c,1,r);}

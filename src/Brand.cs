@@ -6,6 +6,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools {
     internal static class Brand {
+        internal const string Version="0.1.0-beta006";
         static readonly Color Canvas=Color.FromArgb(243,244,246), Ink=Color.FromArgb(32,38,46), Accent=Color.FromArgb(245,196,67), Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
@@ -44,13 +45,16 @@ namespace OfficeTools {
         }
         internal static void Apply(Control c) {
             if(SystemInformation.HighContrast)return;
-            if(c is ListView || c is TextBoxBase || c is ComboBox){c.BackColor=Color.White;c.ForeColor=Ink;}
+            if(c is NikaSSettingsChoice choice){choice.Styled=true;}
+            else if(c is ListView || c is TextBoxBase || c is ComboBox){c.BackColor=Color.White;c.ForeColor=Ink;}
             else if(c is Button)ButtonStyle((Button)c,false);
+            else if(c is NikaSSettingsCheckBox checkbox){checkbox.Styled=!SystemInformation.HighContrast;}
             else if(c is Panel || c is Label || c is CheckBox){c.ForeColor=Ink;}
             foreach(Control child in c.Controls)Apply(child);
         }
         internal static void ButtonStyle(Button b,bool primary) {
             b.MinimumSize=new Size(0,34);b.AutoSize=true;b.Padding=new Padding(8,3,8,3);
+            if(b is NikaSSettingsButton styled){styled.Kind=primary?NikaSSettingsButtonKind.Primary:NikaSSettingsButtonKind.Neutral;styled.Styled=!SystemInformation.HighContrast;styled.FlatStyle=FlatStyle.Standard;styled.Padding=new Padding(14,3,14,3);styled.Invalidate();return;}
             if(SystemInformation.HighContrast)return;
             b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Border;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,242,200);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(255,233,168);
             b.UseVisualStyleBackColor=false;b.BackColor=primary?Accent:Color.White;b.ForeColor=Ink;

@@ -21,7 +21,7 @@ jobs:
       - name: Upload beta trial archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.0-beta005_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.0-beta006_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -29,7 +29,31 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-beta005-ui.png
+          path: build/Launcher-beta006-ui.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload rendered profile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/Launcher-beta006-profile.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload rendered entry
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/Launcher-beta006-entry.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload rendered tray
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/Launcher-beta006-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
