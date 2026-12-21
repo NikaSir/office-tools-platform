@@ -1,0 +1,60 @@
+{
+  "standard": "OFFICE_TOOLS_UI",
+  "version": "1.0",
+  "approved": "2026-12-21",
+  "scope": "Windows Office Tools light NikaS",
+  "reference": {
+    "launcher": "0.1.0-beta008",
+    "launcherCommit": "cadcf8d3dde8e6698bb50cd7facf6b5c7b4a1032",
+    "mailTicker": "0.4.56"
+  },
+  "colors": {
+    "header": "#FFE9A8",
+    "window": "#FFFFFF",
+    "card": "#FFFFFF",
+    "auxiliaryCanvas": "#F3F4F6",
+    "text": "#20262E",
+    "secondaryText": "#505B69",
+    "border": "#D1D5DB",
+    "primaryAction": "#F5C443",
+    "selected": "#FFF4D9",
+    "focus": "#2563A6",
+    "ready": "#236B45"
+  },
+  "fonts": {
+    "bodyFamily": "Segoe UI",
+    "headerFamily": "Segoe UI Semibold",
+    "headerPt": 14.5,
+    "bodyPt": [10, 11],
+    "secondaryPt": 9,
+    "trayMenuPt": 10
+  },
+  "geometryDip": {
+    "headerHeight": 53,
+    "headerIcon": 33,
+    "headerIconColumn": 43,
+    "headerSidePadding": [17, 10],
+    "headerCaptionButtonColumn": 36,
+    "resizeInset": 6,
+    "resizeGrip": 16,
+    "buttonRadius": 7,
+    "cardRadius": 12,
+    "workspacePadding": 24,
+    "cardSize": [158, 168],
+    "cardGap": 12,
+    "cardIcon": 48
+  },
+  "icons": {
+    "launcher": {"color": "#2563EB", "glyph": "four-rings"},
+    "agenda": {"color": "#2B63B1", "glyph": "calendar"},
+    "ticker": {"color": "#16857D", "glyph": "envelope"},
+    "link": {"color": "#B88520", "glyph": "chain-link"},
+    "icoSizesPx": [16,20,24,32,40,48,64,128,256]
+  },
+  "acceptance": {
+    "visualLightApproved": true,
+    "commonDarkThemeApproved": false,
+    "functionalReleaseApproved": false,
+    "requiredDpiPercent": [100,125,150,200]
+  }
+}
