@@ -22,10 +22,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Brand checks failed.' }
 & $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /main:OfficeTools.LauncherUiChecks /out:build/LauncherUiChecks.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs src/NikaSWindow.cs src/DialogPlacement.cs src/LauncherCards.cs src/LauncherDialogs.cs src/AppDiscovery.cs src/OfficeDiscovery.cs tests/LauncherUiChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Launcher UI test compilation failed.' }
 Copy-Item src/OfficeLauncher.exe.config build/LauncherUiChecks.exe.config
-& build/LauncherUiChecks.exe (Join-Path $PWD 'build/Launcher-beta009-ui.png')
+& build/LauncherUiChecks.exe (Join-Path $PWD 'build/Launcher-beta010-ui.png')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher UI checks failed.' }
 Copy-Item src/OfficeLauncher.exe.config,LICENSE,README.md dist/
-$zip='build/OfficeLauncher_0.1.0-beta009_win-x64_portable.zip'
+$zip='build/OfficeLauncher_0.1.0-beta010_win-x64_portable.zip'
 Compress-Archive -Path 'dist/*' -DestinationPath $zip -Force
 $expanded='build/verified'
 if(Test-Path $expanded){Remove-Item $expanded -Recurse -Force}

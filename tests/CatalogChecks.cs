@@ -65,6 +65,8 @@ class CatalogChecks {
    var next=new LaunchProfile{Name="Документы"};migrated.Profiles.Add(next);migrated.SetMembership(a.Id,migrated.Profiles.Select(p=>p.Id));migrated.AutoStartProfileId=next.Id;
    Store.Save(v1,migrated);var saved=Store.Load(v1);
    Check(saved.Profiles.Count==2&&saved.LaunchEntries(next.Id).Single().Id==a.Id&&saved.AutoStartProfileId==next.Id,"Multiple profiles roundtrip");
+   Check(saved.StartupProfile(true,true)==next.Id&&saved.StartupProfile(false,true)==null&&saved.StartupProfile(true,false)==null,"Startup launches only selected profile when enabled");
+   saved.Profiles[1].EntryIds.Clear();Check(saved.StartupProfile(true,true)==null,"Empty startup profile is ignored");saved.Profiles[1].EntryIds.Add(a.Id);
    Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Original migration backup");
    saved.Profiles[1].Name="рабочий";Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].Name="Документы";
    saved.Profiles[1].EntryIds.Add(Guid.NewGuid().ToString("N"));Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].EntryIds.RemoveAt(1);

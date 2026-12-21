@@ -42,6 +42,9 @@ namespace OfficeTools {
             var ids=new HashSet<string>(p.EntryIds,StringComparer.Ordinal);
             return Entries.Where(e=>e.Kind!="shortcut"&&ids.Contains(e.Id)).ToArray();
         }
+        public string StartupProfile(bool startupInvocation,bool startupEnabled){
+            return startupInvocation&&startupEnabled&&LaunchEntries(AutoStartProfileId).Length>0?AutoStartProfileId:null;
+        }
         public void SetMembership(string entryId,IEnumerable<string> profileIds){
             var selected=new HashSet<string>(profileIds,StringComparer.Ordinal);
             foreach(var p in Profiles){p.EntryIds.RemoveAll(x=>x==entryId);if(selected.Contains(p.Id))p.EntryIds.Add(entryId);}
@@ -166,6 +169,22 @@ namespace OfficeTools {
         public static void SetStartup(bool enabled,string exe) {
             using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) {
                 if(enabled) key.SetValue("OfficeLauncher",Quote(exe)+" --minimized"); else key.DeleteValue("OfficeLauncher",false);
+            }
+        }
+        // A failed catalog write must not leave the Windows startup setting changed.
+        public static void SaveProfiles(string path,Catalog data,bool enabled,string exe){
+            ValidateCatalog(data);
+            using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
+                const string value="OfficeLauncher";
+                object previous=key.GetValue(value,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+                var kind=previous==null?RegistryValueKind.String:key.GetValueKind(value);
+                if(enabled)key.SetValue(value,Quote(exe)+" --minimized",RegistryValueKind.String);else key.DeleteValue(value,false);
+                try{Save(path,data);}
+                catch(Exception saveError){
+                    try{if(previous==null)key.DeleteValue(value,false);else key.SetValue(value,previous,kind);}
+                    catch(Exception rollbackError){throw new IOException("Не удалось сохранить каталог и восстановить настройку автозапуска.",new AggregateException(saveError,rollbackError));}
+                    throw;
+                }
             }
         }
         public static bool StartupEnabled() {

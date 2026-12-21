@@ -29,7 +29,7 @@ namespace OfficeTools {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
         readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
-        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode;
+        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured;
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
@@ -47,6 +47,7 @@ namespace OfficeTools {
         readonly Label pageLabel=new Label{AutoSize=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(8,10,8,0)};
         public Launcher(EventWaitHandle reveal,bool minimized,Catalog demo=null) {
             this.reveal=reveal;this.minimized=minimized;isDemo=demo!=null;
+            startupConfigured=!isDemo&&ReadStartup();
             Text="Office Tools Launcher"; Icon=brandIcon; Size=new Size(880,620); MinimumSize=new Size(650,430); AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen; Brand.FormStyle(this);
             try {catalog=demo??Store.Load(file);
                 string legacy=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OfficeTools","Catalog","catalog.json");
@@ -110,7 +111,7 @@ namespace OfficeTools {
                 tray.Icon=trayIcon;tray.Text="Office Tools Launcher "+Brand.Version;tray.ContextMenuStrip=trayMenu;tray.Visible=true;tray.DoubleClick+=(sender,args)=>Reveal();
                 signal.Interval=500;signal.Tick+=(sender,args)=>{if(reveal.WaitOne(0))Reveal();};signal.Start();
                 FormClosing+=(sender,args)=>{if(!exit&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;SavePlacement(false);Hide();}};
-                Shown+=(sender,args)=>{if(minimized)Hide();if(minimized&&!String.IsNullOrEmpty(catalog.AutoStartProfileId))RunProfile(catalog.AutoStartProfileId);};
+                Shown+=(sender,args)=>{if(minimized)Hide();var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id);};
             }
             if(!isDemo)Discover();
             RefreshItems();
@@ -180,7 +181,7 @@ namespace OfficeTools {
                 while(menu.DropDownItems.Count>0){var item=menu.DropDownItems[0];menu.DropDownItems.RemoveAt(0);item.Dispose();}
                 foreach(var p in catalog.Profiles){
                     var id=p.Id;var count=catalog.LaunchEntries(id).Length;
-                    var item=new ToolStripMenuItem(p.Name.Replace("&","&&")+" ("+count+")"+(id==catalog.AutoStartProfileId?" — автозапуск":"")){Enabled=count>0&&!profileRunning,AccessibleName=p.Name};
+                    var item=new ToolStripMenuItem(p.Name.Replace("&","&&")+" ("+count+")"+(startupConfigured&&id==catalog.AutoStartProfileId?" — автозапуск":"")){Enabled=count>0&&!profileRunning,AccessibleName=p.Name};
                     item.Click+=(sender,args)=>RunProfile(id);menu.DropDownItems.Add(item);
                 }
                 menu.Enabled=catalog.Profiles.Any(p=>p.EntryIds.Count>0)&&!profileRunning;
@@ -193,13 +194,17 @@ namespace OfficeTools {
             try{foreach(var e in entries){await RunOne(e);await Task.Delay(350);}}
             finally{profileRunning=false;if(!disposed)RebuildProfileMenus();}
         }
+        static bool ReadStartup(){try{return Store.StartupEnabled();}catch(UnauthorizedAccessException){return false;}catch(System.Security.SecurityException){return false;}catch(IOException){return false;}}
         void ProfileSettings(){
             if(profileRunning)return;
-            using(var d=new ProfileDialog(catalog,Store.StartupEnabled(),brandIcon,!isDemo)){
+            startupConfigured=ReadStartup();
+            using(var d=new ProfileDialog(catalog,startupConfigured,brandIcon,!isDemo,(draft,start)=>{
+                var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;
+                Store.SaveProfiles(file,next,start,Application.ExecutablePath);
+                catalog=next;startupConfigured=start;
+            })){
                 if(d.ShowDialog(this)!=DialogResult.OK)return;
-                // The draft contains only user-edited profile data; retain the latest catalog entries.
-                var next=Copy();next.Profiles=d.Result.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=d.Result.AutoStartProfileId;
-                if(Commit(next)){try{Store.SetStartup(d.Startup,Application.ExecutablePath);}catch(Exception ex){Error(ex);}}
+                ReloadCategories();RefreshItems();
             }
         }
         protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}

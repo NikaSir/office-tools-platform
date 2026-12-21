@@ -52,6 +52,16 @@ namespace OfficeTools {
             var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
             foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(Enumerable.Range(0,bmp.Width).Any(x=>Enumerable.Range(0,bmp.Height).Any(y=>bmp.GetPixel(x,y).A>0)),"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
         }
+        static void CheckProfileLayout(ProfileDialog profile){
+            var viewport=Find<Panel>(profile,"ProfileViewport");var body=Find<TableLayoutPanel>(profile,"ProfileBody");
+            var auto=Find<ComboBox>(profile,"AutoStartProfile");var status=Find<Label>(profile,"StartupStatus");
+            var members=Find<CheckedListBox>(profile,"ProfileMembers");var footer=Find<Panel>(profile,"DialogFooter");
+            Rectangle InBody(Control c)=>body.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
+            Check(InBody(auto).Bottom<=body.ClientSize.Height&&InBody(status).Bottom<=body.ClientSize.Height-body.Padding.Bottom+2,"Profile controls clipped by body");
+            Check(InBody(auto).Bottom<=InBody(status).Top&&InBody(members).Bottom<InBody(auto).Top,"Profile controls overlap");
+            Check(members.Height>=70&&viewport.Bottom<=footer.Top,"Profile list or footer overlaps");
+            Check(footer.Bottom<=profile.ClientSize.Height,"Footer clipped");
+        }
         [STAThread] static int Main(string[] args){
             try{
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -84,7 +94,7 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta009-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta010-");
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);
                         Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
@@ -93,12 +103,19 @@ namespace OfficeTools {
                         var selector=Find<ComboBox>(profile,"ProfileSelector");var members=Find<CheckedListBox>(profile,"ProfileMembers");var auto=Find<ComboBox>(profile,"AutoStartProfile");
                         Check(selector.Items.Count==2&&auto.SelectedIndex==1&&members.CheckedItems.Count==1,"Profile initial choices");
                         selector.SelectedIndex=1;Pump();Check(members.CheckedItems.Count==2,"Second profile membership");
+                        var startup=Find<CheckBox>(profile,"Startup");Check(!auto.Enabled,"Disabled startup must be explicit");
+                        startup.Checked=true;Pump();Check(auto.Enabled,"Enabled startup must allow profile choice");
                         auto.SelectedIndex=2;Pump();Check(profile.Result.AutoStartProfileId==second.Id,"Autostart choice");
+                        var find=Find<TextBox>(profile,"ProfileSearch");find.Text="MSOffice";Pump();Check(members.Items.Count==1&&members.CheckedItems.Count==1,"Search selected membership");
+                        find.Text="not found";Pump();Check(members.Items.Count==0&&profile.Result.Profiles[1].EntryIds.Count==2,"Search keeps hidden selections");find.Clear();Pump();
+                        startup.Checked=false;Pump();Check(!auto.Enabled&&profile.Result.AutoStartProfileId==second.Id,"Disabled startup retains choice");startup.Checked=true;Pump();
                         Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
                         Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
-                        Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
+                        CheckProfileLayout(profile);
+                        profile.Size=profile.MinimumSize;Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile-small.png");
+                        profile.Size=new Size(760,690);Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
                         Check(profile.Result.AutoStartProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
                         profile.Close();
                     }
