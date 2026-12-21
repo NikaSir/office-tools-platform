@@ -9,13 +9,13 @@ if (!(Test-Path $csc) -or !(Test-Path "$refs\mscorlib.dll")) { throw 'C# compile
 $references = @('mscorlib','System','System.Core','System.Windows.Forms','System.Drawing','System.Runtime.Serialization','System.Xml') | ForEach-Object { "/reference:$refs\$_.dll" }
 $resources = Get-ChildItem src/icons/*.ico | ForEach-Object { "/resource:$($_.FullName),OfficeTools.Icons.$($_.Name)" }
 New-Item -ItemType Directory -Force build,dist | Out-Null
-& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:winexe /platform:x64 /optimize+ /utf8output /deterministic+ /win32manifest:src/app.manifest /win32icon:src/icons/launcher.ico /out:dist/OfficeLauncher.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs src/NikaSWindow.cs src/DialogPlacement.cs src/LauncherCards.cs src/LauncherDialogs.cs src/AppDiscovery.cs src/OfficeDiscovery.cs src/ProfilePresets.cs src/AssemblyInfo.cs
+& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:winexe /platform:x64 /optimize+ /utf8output /deterministic+ /win32manifest:src/app.manifest /win32icon:src/icons/launcher.ico /out:dist/OfficeLauncher.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs src/NikaSWindow.cs src/DialogPlacement.cs src/LauncherCards.cs src/LauncherDialogs.cs src/AppDiscovery.cs src/OfficeDiscovery.cs src/ProfilePresets.cs src/OutlookLifecyclePolicy.cs src/OutlookLifecycleWindows.cs src/OutlookLifecycleSettings.cs src/OutlookSettingsDialog.cs src/AssemblyInfo.cs
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
 & $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/CatalogChecks.exe @references src/Catalog.cs src/Runtime.cs src/AppDiscovery.cs src/OfficeDiscovery.cs src/ProfilePresets.cs tests/CatalogChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 & build/CatalogChecks.exe
 if ($LASTEXITCODE -ne 0) { throw 'Catalog tests failed.' }
-& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/OutlookLifecycleChecks.exe @references src/OutlookLifecyclePolicy.cs tests/OutlookLifecycleChecks.cs
+& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/OutlookLifecycleChecks.exe @references src/OutlookLifecyclePolicy.cs src/OutlookLifecycleWindows.cs src/OutlookLifecycleSettings.cs tests/OutlookLifecycleChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Outlook lifecycle test compilation failed.' }
 & build/OutlookLifecycleChecks.exe
 if ($LASTEXITCODE -ne 0) { throw 'Outlook lifecycle checks failed.' }
@@ -24,15 +24,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Outlook lifecycle checks failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Brand checks compilation failed.' }
 & build/BrandChecks.exe (Resolve-Path dist/OfficeLauncher.exe).Path
 if ($LASTEXITCODE -ne 0) { throw 'Brand checks failed.' }
-& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /main:OfficeTools.LauncherUiChecks /out:build/LauncherUiChecks.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs src/NikaSWindow.cs src/DialogPlacement.cs src/LauncherCards.cs src/LauncherDialogs.cs src/AppDiscovery.cs src/OfficeDiscovery.cs src/ProfilePresets.cs tests/LauncherUiChecks.cs
+& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /main:OfficeTools.LauncherUiChecks /out:build/LauncherUiChecks.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs src/NikaSWindow.cs src/DialogPlacement.cs src/LauncherCards.cs src/LauncherDialogs.cs src/AppDiscovery.cs src/OfficeDiscovery.cs src/ProfilePresets.cs src/OutlookLifecyclePolicy.cs src/OutlookLifecycleWindows.cs src/OutlookLifecycleSettings.cs src/OutlookSettingsDialog.cs tests/LauncherUiChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Launcher UI test compilation failed.' }
 Copy-Item src/OfficeLauncher.exe.config build/LauncherUiChecks.exe.config
-& build/LauncherUiChecks.exe (Join-Path $PWD 'build/Launcher-0.1.0-ui.png')
+& build/LauncherUiChecks.exe (Join-Path $PWD 'build/Launcher-0.1.1-beta001-ui.png')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher UI checks failed.' }
 $versionInfo=(Get-Item dist/OfficeLauncher.exe).VersionInfo
-if($versionInfo.ProductVersion -ne '0.1.0' -or $versionInfo.FileVersion -ne '0.1.0.12'){throw 'Release version metadata mismatch.'}
+if($versionInfo.ProductVersion -ne '0.1.1-beta001' -or $versionInfo.FileVersion -ne '0.1.1.1'){throw 'Release version metadata mismatch.'}
 Copy-Item src/OfficeLauncher.exe.config,LICENSE,README.md,RELEASE_NOTES.md dist/
-$zip='build/OfficeLauncher_0.1.0_win-x64_portable.zip'
+$zip='build/OfficeLauncher_0.1.1-beta001_win-x64_portable.zip'
 Compress-Archive -Path 'dist/*' -DestinationPath $zip -Force
 $expanded='build/verified'
 if(Test-Path $expanded){Remove-Item $expanded -Recurse -Force}

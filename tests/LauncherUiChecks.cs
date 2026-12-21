@@ -95,7 +95,7 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.0-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta001-");
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);
                         Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
@@ -126,6 +126,19 @@ namespace OfficeTools {
                     using(var entry=new EntryDialog(catalog.Entries[1],null,false,catalog.Profiles)){
                         entry.Show(form);Pump();CheckWindowStyle(entry);Check(Find<Panel>(entry,"DialogFooter").Visible,"Editor footer missing");
                         Check(Find<CheckedListBox>(entry,"EntryProfiles").CheckedItems.Count==1,"Entry membership");Capture(entry,prefix+"entry.png");entry.Close();
+                    }
+                    var sourceSettings=new OutlookLifecycleSettings();
+                    OutlookLifecycleSettings saved=null;
+                    using(var outlook=new OutlookSettingsDialog(sourceSettings,form.Icon,false,settings=>saved=settings)){
+                        outlook.Show(form);Pump();CheckWindowStyle(outlook);
+                        Check(Find<Panel>(outlook,"DialogFooter").Visible,"Outlook footer missing");
+                        Check(Find<Label>(outlook,"OutlookGate").Text.Contains("не активно"),"Lifecycle gate not stated");
+                        Check(!Find<CheckBox>(outlook,"StartOutlook").Checked&&!Find<CheckBox>(outlook,"HoldOutlook").Checked,"Lifecycle must default off");
+                        Find<CheckBox>(outlook,"StartOutlook").Checked=true;Pump();
+                        Check(!sourceSettings.Start&&saved==null,"Outlook draft not isolated");
+                        Capture(outlook,prefix+"outlook.png");
+                        Find<Button>(outlook,"SaveOutlook").PerformClick();Pump();
+                        Check(saved!=null&&saved.Start&&!sourceSettings.Start,"Settings save must be explicit");
                     }
                     var menu=form.TrayMenuForChecks;Check(menu.Font.Name=="Segoe UI"&&menu.Font.SizeInPoints==10,"Tray font differs from Mail Ticker");
                     Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");
