@@ -116,6 +116,16 @@
           }
         }
       }
+    },
+    "seededPresets": {
+      "type": "array",
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
     }
   }
 }

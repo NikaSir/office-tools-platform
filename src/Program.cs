@@ -29,7 +29,7 @@ namespace OfficeTools {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
         readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
-        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured;
+        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing;
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
@@ -124,11 +124,12 @@ namespace OfficeTools {
         void SwitchView(){tableMode=!tableMode;list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();viewButton.Text=tableMode?"Карточки":"Таблица";RefreshItems();}
         void Reveal(){if(!isDemo)Discover();Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
         void Discover(){
-            if(isDemo)return;
+            if(isDemo||profileEditing)return;
             try{
                 var added=AppDiscovery.FindNew(Store.Root,catalog.Entries);added.AddRange(OfficeDiscovery.FindNew(Store.Root,catalog.Entries.Concat(added)));
-                if(added.Count==0)return;
                 var next=Copy();next.Entries.AddRange(added);
+                bool presetsChanged=ProfilePresets.Ensure(Store.Root,next);
+                if(added.Count==0&&!presetsChanged)return;
                 Store.Save(file,next);catalog=next;
             }catch(Exception ex){Error(new IOException("Не удалось обновить каталог приложений: "+ex.Message,ex));}
         }
@@ -196,16 +197,16 @@ namespace OfficeTools {
         }
         static bool ReadStartup(){try{return Store.StartupEnabled();}catch(UnauthorizedAccessException){return false;}catch(System.Security.SecurityException){return false;}catch(IOException){return false;}}
         void ProfileSettings(){
-            if(profileRunning)return;
-            startupConfigured=ReadStartup();
-            using(var d=new ProfileDialog(catalog,startupConfigured,brandIcon,!isDemo,(draft,start)=>{
+            if(profileRunning||profileEditing)return;
+            startupConfigured=ReadStartup();profileEditing=true;
+            try{using(var d=new ProfileDialog(catalog,startupConfigured,brandIcon,!isDemo,(draft,start)=>{
                 var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;
                 Store.SaveProfiles(file,next,start,Application.ExecutablePath);
                 catalog=next;startupConfigured=start;
             })){
                 if(d.ShowDialog(this)!=DialogResult.OK)return;
                 ReloadCategories();RefreshItems();
-            }
+            }}finally{profileEditing=false;}
         }
         protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
     }

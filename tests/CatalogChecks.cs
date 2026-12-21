@@ -79,6 +79,44 @@ class CatalogChecks {
    Check(office.Count==2&&office.All(e=>e.Category=="MSOffice"&&!e.Profile&&e.Runtime==""),"MSOffice discovery");
    Check(OfficeDiscovery.FindNew(layout,office,fake).Count==0,"MSOffice deduplication");
    Check(OfficeDiscovery.FindNew(layout,new[]{office[0]},fake).Count==1,"MSOffice retains manually added targets");
+   // Simulate an existing beta010 catalog without the optional preset marker.
+   var oldCatalog=new Catalog{SeededPresets=null};
+   var oldPath=Path.Combine(Path.GetDirectoryName(path),"beta010.json");
+   using(var stream=File.Create(oldPath))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,oldCatalog);
+   var seeded=Store.Load(oldPath);Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
+   var work=seeded.Profiles[0];seeded.AutoStartProfileId=work.Id;
+   Check(!ProfilePresets.Ensure(layout,seeded),"No empty presets with no applications");
+   // Existing fixture files from AppDiscovery and OfficeDiscovery; recreate canonical ticker at direct path.
+   File.WriteAllText(ticker,"test");
+   var agendaEntry=new Entry{Name="Agenda",Target=internalPath,Category="Office Tools"};
+   var tickerEntry=new Entry{Name="Mail Ticker",Target=ticker,Category="Office Tools"};
+   seeded.Entries.AddRange(new[]{agendaEntry,tickerEntry});seeded.Entries.AddRange(office);
+   work.EntryIds.Add(tickerEntry.Id);
+   var outlook=Path.Combine(install,"OUTLOOK.EXE");File.WriteAllText(outlook,"fixture");
+   var powerpoint=Path.Combine(install,"POWERPNT.EXE");File.WriteAllText(powerpoint,"fixture");
+   var outlookEntry=new Entry{Name="Microsoft Outlook",Category="MSOffice",Target=outlook};
+   var pptEntry=new Entry{Name="Microsoft PowerPoint",Category="MSOffice",Target=powerpoint};
+   seeded.Entries.AddRange(new[]{outlookEntry,pptEntry});
+   // Arguments are never copied into presets; ambiguous commands cannot be selected.
+   seeded.Entries.Add(new Entry{Name="Word with arguments",Category="MSOffice",Target=office[0].Target,Args=new[]{"custom"}});
+   Check(ProfilePresets.Ensure(layout,seeded)&&seeded.Profiles.Count==5,"Four presets created");
+   Func<string,LaunchProfile> byName=n=>seeded.Profiles.Single(p=>p.Name==n);
+   Check(byName("Автозагрузка").EntryIds.SequenceEqual(new[]{agendaEntry.Id,tickerEntry.Id}),"Startup preset contains only Office Tools background utilities");
+   Check(byName("Почта и календарь").EntryIds.Count==3&&byName("Документы").EntryIds.Count==3&&byName("Совещания").EntryIds.Count==3,"Preset contents");
+   Check(seeded.AutoStartProfileId==work.Id&&work.EntryIds.SequenceEqual(new[]{tickerEntry.Id}),"Existing profile and autostart untouched");
+   Check(!ProfilePresets.Ensure(layout,seeded),"Preset creation is idempotent");
+   seeded.Profiles.Remove(byName("Автозагрузка"));byName("Документы").Name="Мои документы";byName("Мои документы").EntryIds.Clear();
+   Store.Save(oldPath,seeded);seeded=Store.Load(oldPath);
+   Check(!ProfilePresets.Ensure(layout,seeded)&&seeded.Profiles.Count==4&&seeded.Profiles.Single(p=>p.Name=="Мои документы").EntryIds.Count==0,"Deletion, rename, edits survive restart");
+   var collision=new Catalog{Entries=new List<Entry>(seeded.Entries)};
+   collision.Profiles.Add(new LaunchProfile{Name="Автозагрузка",EntryIds=new List<string>{pptEntry.Id}});
+   ProfilePresets.Ensure(layout,collision);Check(collision.Profiles.Single(p=>p.Name=="Автозагрузка").EntryIds.SequenceEqual(new[]{pptEntry.Id}),"Existing same-name profile is untouched");
+   var delayed=new Catalog{Entries=new List<Entry>{agendaEntry}};
+   Check(ProfilePresets.Ensure(layout,delayed)&&delayed.Profiles.Count==4&&!delayed.SeededPresets.Contains("documents"),"Unavailable preset deferred");
+   delayed.Entries.AddRange(office);Check(ProfilePresets.Ensure(layout,delayed)&&delayed.Profiles.Count==5&&delayed.Profiles.Single(p=>p.Name=="Автозагрузка").EntryIds.Count==1,"Later detection creates missing preset without changing previous ones");
+   var limit=new Catalog{Entries=new List<Entry>(seeded.Entries)};for(int z=1;z<32;z++)limit.Profiles.Add(new LaunchProfile{Name="Custom "+z});
+   Check(!ProfilePresets.Ensure(layout,limit)&&limit.Profiles.Count==32,"Presets respect catalog profile limit");
+   Console.WriteLine("Preset checks passed: four predefined profiles, safe startup, deferred discovery, old catalog, idempotency, collision, deletion, rename and limit.");
    if(args.Length==2){
     var rt=RuntimeLocator.Find(args[0],null);
     Check(rt!=null&&rt.Local&&rt.Version.ToString()=="10.0.16","Local runtime detection");

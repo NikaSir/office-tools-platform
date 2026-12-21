@@ -95,7 +95,7 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta010-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta011-");
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);
                         Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");

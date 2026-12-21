@@ -35,7 +35,9 @@ namespace OfficeTools {
         [DataMember(Name="startProfile",EmitDefaultValue=false)] public bool StartProfile;
         [DataMember(Name="profiles",EmitDefaultValue=false)] public List<LaunchProfile> Profiles=new List<LaunchProfile>{new LaunchProfile()};
         [DataMember(Name="autoStartProfileId",EmitDefaultValue=false)] public string AutoStartProfileId;
-        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId};}
+        [DataMember(Name="seededPresets",EmitDefaultValue=false)] public List<string> SeededPresets=new List<string>();
+        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();}
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,SeededPresets=new List<string>(SeededPresets)};}
         public Entry[] LaunchEntries(string profileId){
             var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
             if(p==null)return new Entry[0];
@@ -77,6 +79,7 @@ namespace OfficeTools {
         }
         public static void ValidateCatalog(Catalog data){
             if(data==null||data.Version!=2||data.Entries==null||data.Entries.Count>2000||data.Profiles==null||data.Profiles.Count>32)throw new InvalidDataException("Неподдерживаемый каталог или превышен лимит (32 профиля, 2000 записей).");
+            if(data.SeededPresets==null||data.SeededPresets.Count>128||data.SeededPresets.Any(x=>String.IsNullOrWhiteSpace(x)||x.Length>100)||data.SeededPresets.Distinct(StringComparer.Ordinal).Count()!=data.SeededPresets.Count)throw new InvalidDataException("Некорректный список предустановленных профилей.");
             var ids=new Dictionary<string,Entry>(StringComparer.Ordinal);
             foreach(var e in data.Entries){Validate(e);if(ids.ContainsKey(e.Id))throw new InvalidDataException("Повтор ID.");ids.Add(e.Id,e);}
             var profileIds=new HashSet<string>(StringComparer.Ordinal);
