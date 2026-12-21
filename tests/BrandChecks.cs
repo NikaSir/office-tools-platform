@@ -10,13 +10,18 @@ namespace OfficeTools {
                     foreach(var size in new[]{16,20,24,32})using(var icon=Brand.Load(key,size))using(var bmp=icon.ToBitmap()) {
                         if(bmp.Width!=size||bmp.Height!=size)throw new Exception("Wrong icon size "+key+" "+size);
                     }
+                foreach(var key in new[]{"launcher","agenda","ticker","link"})using(var ico=Brand.Load(key,32))using(var bmp=ico.ToBitmap()){
+                    var target=key=="launcher"?Color.FromArgb(37,99,235):key=="agenda"?Color.FromArgb(43,99,177):key=="ticker"?Color.FromArgb(22,133,125):Color.FromArgb(184,133,32);
+                    int palette=0;for(int y=0;y<bmp.Height;y++)for(int x=0;x<bmp.Width;x++){var c=bmp.GetPixel(x,y);if(c.A>220&&Math.Abs(c.R-target.R)<12&&Math.Abs(c.G-target.G)<12&&Math.Abs(c.B-target.B)<12)palette++;}
+                    if(palette<200)throw new Exception("Wrong brand palette: "+key);
+                }
                 using(var ico=Icon.ExtractAssociatedIcon(args[0])) {
                     if(ico==null)throw new Exception("EXE icon missing.");
                     using(var bmp=ico.ToBitmap())using(var brand=Brand.Load("launcher",bmp.Width))using(var expected=brand.ToBitmap()) {
-                        // The shell can scale or premultiply pixels. Verify the glyph's yellow accent and dark tile.
-                        int yellow=0, dark=0;
-                        for(int y=0;y<bmp.Height;y++)for(int x=0;x<bmp.Width;x++){var c=bmp.GetPixel(x,y);if(c.A>200&&c.R>210&&c.G>150&&c.G<225&&c.B<120)yellow++;if(c.A>200&&c.R<70&&c.G<75&&c.B<80)dark++;}
-                        if(yellow<3||dark<10)throw new Exception("EXE icon is not branded.");
+                        // Four white outlined circles on blue; check both colors in the extracted shell icon.
+                        int blue=0, white=0;
+                        for(int y=0;y<bmp.Height;y++)for(int x=0;x<bmp.Width;x++){var c=bmp.GetPixel(x,y);if(c.A>200&&c.B>170&&c.R<100&&c.G<150)blue++;if(c.A>200&&c.R>220&&c.G>220&&c.B>220)white++;}
+                        if(blue<10||white<3)throw new Exception("EXE icon is not branded.");
                     }
                 }
                 if(Brand.Key(new Entry{Kind="external-exe",Target="./Apps/Office Agenda/OfficeAgenda.exe"})!="agenda"||Brand.Key(new Entry{Kind="web",Target="https://example.org/a?x=1"})!="web"||Brand.Key(new Entry{Kind="external-exe",Target="C:/test.exe"})!="app")throw new Exception("Icon mapping");

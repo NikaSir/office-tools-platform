@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Brand checks compilation failed.' }
 & build/BrandChecks.exe (Resolve-Path dist/OfficeLauncher.exe).Path
 if ($LASTEXITCODE -ne 0) { throw 'Brand checks failed.' }
 Copy-Item src/OfficeLauncher.exe.config,LICENSE,README.md dist/
-$zip='build/OfficeLauncher_0.1.0-beta003_win-x64_portable.zip'
+$zip='build/OfficeLauncher_0.1.0-beta004_win-x64_portable.zip'
 Compress-Archive -Path 'dist/*' -DestinationPath $zip -Force
 $expanded='build/verified'
 if(Test-Path $expanded){Remove-Item $expanded -Recurse -Force}

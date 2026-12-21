@@ -21,7 +21,7 @@ jobs:
       - name: Upload beta trial archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.0-beta003_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.0-beta004_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7

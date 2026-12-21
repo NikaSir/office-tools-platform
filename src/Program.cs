@@ -33,7 +33,7 @@ namespace OfficeTools {
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
-        ImageList appIcons;
+        ImageList appIcons, largeIcons;
         Button launchButton;
         public Launcher(EventWaitHandle reveal,bool minimized) {
             this.reveal=reveal;this.minimized=minimized;
@@ -49,10 +49,11 @@ namespace OfficeTools {
             root.Controls.Add(Brand.Heading("Office Launcher",brandIcon),0,0);
             var filters=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
             filters.Controls.Add(new Label {Text="Поиск",AutoSize=true,Margin=new Padding(3,8,3,3)}); search.Width=220;search.AccessibleName="Поиск приложений";categories.AccessibleName="Категория"; filters.Controls.Add(search);
-            filters.Controls.Add(new Label{Text="Категория",AutoSize=true,Margin=new Padding(10,8,3,3)}); categories.Width=160;categories.DropDownStyle=ComboBoxStyle.DropDownList;filters.Controls.Add(categories); root.Controls.Add(filters,0,1);
+            filters.Controls.Add(new Label{Text="Категория",AutoSize=true,Margin=new Padding(10,8,3,3)}); categories.Width=160;categories.DropDownStyle=ComboBoxStyle.DropDownList;filters.Controls.Add(categories); var view=new Button{Text="Таблица",AutoSize=true,AccessibleName="Переключить вид каталога"};
+            view.Click+=(s,e)=>{var selected=Selected();list.View=list.View==View.Details?View.LargeIcon:View.Details;view.Text=list.View==View.Details?"Значки":"Таблица";if(selected!=null)foreach(ListViewItem item in list.Items)if(((Entry)item.Tag).Id==selected.Id){item.Selected=true;item.Focused=true;item.EnsureVisible();break;}};filters.Controls.Add(view);root.Controls.Add(filters,0,1);
             var actions=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
             AddButton(actions,"Компоненты",Components); AddButton(actions,"Добавить",()=>Add(null)); AddButton(actions,"Импорт portable",Import); AddButton(actions,"Изменить",Edit); AddButton(actions,"Удалить запись",Remove); launchButton=AddButton(actions,"Запустить",()=>LaunchSelected()); AddButton(actions,"Профиль",ProfileSettings); AddButton(actions,"Запуск профиля",()=>RunProfile()); root.Controls.Add(actions,0,2);
-            list.Dock=DockStyle.Fill; list.View=View.Details; list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.AllowDrop=true;
+            list.Dock=DockStyle.Fill; list.View=View.LargeIcon; list.AutoArrange=true;list.ShowItemToolTips=true;list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.AllowDrop=true;
             list.Columns.Add("Приложение",210);list.Columns.Add("Категория",120);list.Columns.Add("Тип",100);list.Columns.Add("Состояние",245);list.Columns.Add("Профиль",75);
             list.DoubleClick+=(s,e)=>LaunchSelected();list.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter) {LaunchSelected();e.Handled=true;}};
             list.DragEnter+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect=DragDropEffects.Copy;};
@@ -70,9 +71,13 @@ namespace OfficeTools {
         }
         Button AddButton(FlowLayoutPanel p,string name,Action action) {var b=new Button{Text=name,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink};b.Click+=(s,e)=>action();p.Controls.Add(b);return b;}
         void CreateImages(){
-            var size=Math.Max(16,Math.Min(64,(int)Math.Round(24.0*DeviceDpi/96)));var next=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(size,size)};
-            foreach(var key in new[]{"launcher","agenda","ticker","link","folder","web","file","app"})using(var ico=Brand.Load(key,size))next.Images.Add(key,ico);
-            var previous=appIcons;appIcons=next;list.SmallImageList=next;if(previous!=null)previous.Dispose();
+            var next=MakeImages(24);var big=MakeImages(56);
+            var previous=appIcons;var oldBig=largeIcons;appIcons=next;largeIcons=big;list.SmallImageList=next;list.LargeImageList=big;if(previous!=null)previous.Dispose();if(oldBig!=null)oldBig.Dispose();
+        }
+        ImageList MakeImages(int logical){
+            var size=Math.Max(16,Math.Min(192,(int)Math.Round(logical*DeviceDpi/96)));var images=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(size,size)};
+            foreach(var key in new[]{"launcher","agenda","ticker","link","folder","web","file","app"})using(var ico=Brand.Load(key,size))images.Images.Add(key,ico);
+            return images;
         }
         void Reveal(){Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
         Entry Selected(){return list.SelectedItems.Count==0?null:(Entry)list.SelectedItems[0].Tag;}
@@ -81,7 +86,7 @@ namespace OfficeTools {
             var current=Selected();list.BeginUpdate();list.Items.Clear();
             foreach(var e in catalog.Entries.Where(x=>(categories.SelectedItem==null||categories.SelectedItem.ToString()=="Все"||x.Category==categories.SelectedItem.ToString())&&(x.Name+" "+x.Category+" "+x.Target).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0)){
                 string st;try{st=Store.Status(e);}catch{st="Неизвестно";}
-                var row=new ListViewItem(new[]{e.Name,e.Category,e.Kind,st,e.Profile?"Да":""}){Tag=e,ImageKey=Brand.Key(e)};list.Items.Add(row);if(current!=null&&e.Id==current.Id)row.Selected=true;
+                var row=new ListViewItem(new[]{e.Name,e.Category,e.Kind,st,e.Profile?"Да":""}){Tag=e,ImageKey=Brand.Key(e),ToolTipText=e.Name+" • "+e.Category+" • "+st};list.Items.Add(row);if(current!=null&&e.Id==current.Id)row.Selected=true;
             }
             list.EndUpdate();var rt=RuntimeLocator.Current();status.Text=catalog.Entries.Count+" записей • "+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption);
         }
@@ -120,7 +125,7 @@ namespace OfficeTools {
                 if(Commit(next)){try{Store.SetStartup(startup.Checked,Application.ExecutablePath);}catch(Exception ex){Error(ex);}}
             }
         }
-        protected override void Dispose(bool disposing){if(disposing){signal.Stop();signal.Dispose();tray.Visible=false;tray.Dispose();list.SmallImageList=null;if(appIcons!=null)appIcons.Dispose();brandIcon.Dispose();trayIcon.Dispose();}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){signal.Stop();signal.Dispose();tray.Visible=false;tray.Dispose();list.SmallImageList=null;list.LargeImageList=null;if(appIcons!=null)appIcons.Dispose();if(largeIcons!=null)largeIcons.Dispose();brandIcon.Dispose();trayIcon.Dispose();}base.Dispose(disposing);}
     }
     sealed class EntryDialog:Form {
         readonly TextBox name=new TextBox(),target=new TextBox(),category=new TextBox(),args=new TextBox(),work=new TextBox();
