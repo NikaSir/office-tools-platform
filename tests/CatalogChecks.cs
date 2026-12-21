@@ -17,6 +17,9 @@ class CatalogChecks {
    Check(OfficeExtensions.Classify(3,true,true)==ExtensionState.Current,"Verified registration");
    Check(OfficeExtensions.Classify(3,true,false)==ExtensionState.OtherOwned,"Owned older/unknown registration");
    Check(OfficeExtensions.Classify(2,true,true)==ExtensionState.Unknown&&OfficeExtensions.Classify(3,false,true)==ExtensionState.Unknown,"Partial or foreign registration must be blocked");
+   Check(OfficeExtensions.ParseStatus(0,"current\nload-disabled")==ExtensionState.Current&&OfficeExtensions.ParseStatus(1,"current")==ExtensionState.Unknown,"Setup status parsing");
+   var recovery=new ExtensionInfo{State=ExtensionState.NeedsRecovery,PackageReady=true};
+   Check(recovery.Can(ExtensionAction.Recover)&&!recovery.Can(ExtensionAction.Install)&&!recovery.Can(ExtensionAction.Remove),"Only explicit recovery is allowed");
    var info=new ExtensionInfo{State=ExtensionState.NotRegistered,PackageReady=true};
    Check(info.Can(ExtensionAction.Install)&&!info.Can(ExtensionAction.Update)&&!info.Can(ExtensionAction.Remove),"Install policy");
    info.State=ExtensionState.Current;Check(!info.Can(ExtensionAction.Install)&&info.Can(ExtensionAction.Update)&&info.Can(ExtensionAction.Remove),"Current policy");
@@ -29,6 +32,13 @@ class CatalogChecks {
      File.Delete(installer);
    }
    Check(OfficeExtensions.ResultText(2).Contains("отменена")&&OfficeExtensions.ResultText(3).Contains("замечаниями"),"Outcome codes");
+   var explorer=new ExplorerInfo{Known=true,Supported=true,SignedCandidate=false};
+   Check(!explorer.Can(ExtensionAction.Install),"Unsigned MSIX blocked");
+   explorer.SignedCandidate=true;Check(explorer.Can(ExtensionAction.Install),"Verified candidate install policy");
+   explorer.Installed=true;explorer.CanRemove=true;explorer.InstalledVersion=ExplorerExtension.PackageVersion;
+   Check(explorer.Can(ExtensionAction.Remove)&&!explorer.Can(ExtensionAction.Update),"Same MSIX version not offered as update");
+   explorer.SignedCandidate=false;Check(explorer.Can(ExtensionAction.Remove),"Removal independent of installer");
+   explorer.CanRemove=false;Check(!explorer.Can(ExtensionAction.Remove),"Foreign publisher blocked");
    var marker=Path.Combine(layout,"Config","Launcher","keep.txt");File.WriteAllText(marker,"keep");
    Layout.Ensure(layout);
    Check(Layout.Directories.All(d=>Directory.Exists(Path.Combine(layout,d)))&&File.ReadAllText(marker)=="keep","Idempotent layout");

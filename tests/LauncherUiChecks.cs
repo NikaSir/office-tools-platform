@@ -95,16 +95,16 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta001-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta003-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
-                        Check(extensionsList.Items.Count==2,"Expected Word and Outlook extensions");
+                        Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[1].Selected=true;Pump();
                         Find<Button>(extensions,"RefreshExtensions").PerformClick();Pump();
-                        Check(extensionsList.Items.Count==2,"Refresh lost extension entries");
+                        Check(extensionsList.Items.Count==4,"Refresh lost extension entries");
                         Capture(extensions,prefix+"extensions.png");extensions.Close();
                     }
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
