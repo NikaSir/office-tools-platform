@@ -1,0 +1,55 @@
+name: Explorer Outlook prototype
+on:
+  pull_request:
+    paths:
+      - 'modules/explorer-outlook/**'
+      - '.github/workflows/explorer-outlook.yml'
+  workflow_dispatch:
+concurrency:
+  group: explorer-outlook-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test without Outlook
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          call modules\explorer-outlook\Test.cmd
+      - name: Check manifest CLSID and file-only registration
+        shell: pwsh
+        run: |
+          [xml]$m = Get-Content modules/explorer-outlook/AppxManifest.template.xml -Raw
+          $class = $m.SelectSingleNode("//*[local-name()='Class']")
+          $verb = $m.SelectSingleNode("//*[local-name()='Verb']")
+          if ($class.Id -ne $verb.Clsid -or $verb.ParentNode.Type -ne '*') { throw 'Registration mismatch' }
+          if ($class.Path -ne 'OfficeExplorerOutlook.dll') { throw 'DLL mismatch' }
+          if ($m.Package.Identity.ProcessorArchitecture -ne 'x64') { throw 'Architecture mismatch' }
+      - name: Package verified unsigned candidate and test bundle
+        shell: powershell
+        run: |
+          $module = Join-Path $PWD 'modules\explorer-outlook'
+          $bundle = Join-Path $PWD 'test-bundle'
+          New-Item -ItemType Directory -Path "$bundle\build" -Force | Out-Null
+          Copy-Item "$module\build\OfficeSendToOutlook.exe","$module\build\OfficeExplorerOutlook.dll" "$bundle\build"
+          Copy-Item "$module\Package.ps1","$module\AppxManifest.template.xml","$module\TEST-PACKAGE.md" $bundle
+          Copy-Item LICENSE "$bundle\LICENSE"
+          $msix = Join-Path $bundle 'OfficeSendToOutlook_0.1.0-beta001_win-x64_unsigned.msix'
+          & "$bundle\Package.ps1" -Publisher 'CN=OfficeTools CI Validation Only' -OutputPath $msix
+          $files = Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName
+          $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.FullName.Substring($bundle.Length+1).Replace('\','/') } | Set-Content -Encoding ascii "$bundle\SHA256SUMS.txt"
+          Compress-Archive -Path "$bundle\*" -DestinationPath OfficeSendToOutlook_0.1.0-beta001_win-x64_test.zip
+      - name: Upload candidate only after successful checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfficeSendToOutlook_0.1.0-beta001_win-x64_test
+          path: OfficeSendToOutlook_0.1.0-beta001_win-x64_test.zip
+          retention-days: 7
+          if-no-files-found: error
