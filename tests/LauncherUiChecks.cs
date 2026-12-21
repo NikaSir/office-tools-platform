@@ -101,6 +101,7 @@ namespace OfficeTools {
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
+                        Check(Brand.Version=="0.1.1-beta003","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[1].Selected=true;Pump();
                         Find<Button>(extensions,"RefreshExtensions").PerformClick();Pump();
