@@ -18,8 +18,9 @@ internal static class Program
             if (outlookType == null)
                 throw new InvalidOperationException("Не найден классический Microsoft Outlook.");
             try { outlook = Marshal.GetActiveObject("Outlook.Application"); }
-            catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x800401E3))
+            catch (COMException ex)
             {
+                if (ex.ErrorCode != unchecked((int)0x800401E3)) throw;
                 outlook = Activator.CreateInstance(outlookType);
             }
             if (outlook == null)
