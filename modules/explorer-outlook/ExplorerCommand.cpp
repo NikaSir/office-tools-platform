@@ -139,6 +139,6 @@ extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() {
     return objects==0 && locks==0 ? S_OK : S_FALSE;
 }
 BOOL WINAPI DllMain(HINSTANCE instance,DWORD reason,LPVOID) {
-    if(reason==DLL_PROCESS_ATTACH) { module=instance; DisableThreadLibraryCalls(instance); }
+    if(reason==DLL_PROCESS_ATTACH) { module=instance; }
     return TRUE;
 }
