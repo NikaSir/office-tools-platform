@@ -128,14 +128,14 @@ struct Factory final : IClassFactory {
     }
     IFACEMETHODIMP LockServer(BOOL lock) override { if(lock) ++locks; else --locks; return S_OK; }
 };
-extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
+STDAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
     if (!out) return E_POINTER; *out=nullptr;
     if (clsid!=CLSID_Send) return CLASS_E_CLASSNOTAVAILABLE;
     auto factory=new(std::nothrow) Factory;
     if(!factory) return E_OUTOFMEMORY;
     HRESULT hr=factory->QueryInterface(iid,out); factory->Release(); return hr;
 }
-extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() {
+STDAPI DllCanUnloadNow() {
     return objects==0 && locks==0 ? S_OK : S_FALSE;
 }
 BOOL WINAPI DllMain(HINSTANCE instance,DWORD reason,LPVOID) {
