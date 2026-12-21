@@ -18,11 +18,12 @@ namespace OfficeTools {
     }
     internal sealed class ExtensionInfo {
         internal ExtensionState State;
-        internal bool PackageReady, AppRunning;
+        internal bool PackageReady, AppRunning, TreeConflict;
         internal string Detail;
         internal bool Can(ExtensionAction action) {
             if(!PackageReady||AppRunning||State==ExtensionState.Unknown)return false;
             if(action==ExtensionAction.Recover)return State==ExtensionState.NeedsRecovery;
+            if(TreeConflict&&(action==ExtensionAction.Install||action==ExtensionAction.Update))return false;
             if(State==ExtensionState.NeedsRecovery)return false;
             if(action==ExtensionAction.Install)return State==ExtensionState.NotRegistered;
             if(action==ExtensionAction.Update)return State==ExtensionState.OtherOwned||State==ExtensionState.Current;
@@ -96,6 +97,9 @@ namespace OfficeTools {
                 if(info.State==ExtensionState.Unknown||info.State==ExtensionState.NeedsRecovery)info.Detail=output;
                 if(output.Contains("load-disabled"))info.Detail="Загрузка в Office ограничена; проверьте параметры надстроек.";
             }}catch(Exception ex){info.Detail=ex.Message;}
+            if(spec.App=="Outlook"&&ConversationExtension.RegistrationExists()){
+                info.TreeConflict=true;info.Detail+=" Отдельное дерево зарегистрировано: сначала отключите и удалите его в «Расширениях».";
+            }
             if(info.AppRunning)info.Detail=(info.Detail+" Закройте "+spec.App+" перед выполнением команды.").Trim();
             return info;
         }
@@ -109,6 +113,8 @@ namespace OfficeTools {
             var state=Inspect(root,spec);if(!state.Can(action))throw new InvalidOperationException("Команда недоступна. "+state.Detail);
             using(OpenVerified(root,spec)){
                 if(Running(spec))throw new InvalidOperationException("Сохраните работу и закройте "+spec.App+".");
+                if(spec.App=="Outlook"&&(action==ExtensionAction.Install||action==ExtensionAction.Update)&&ConversationExtension.RegistrationExists())
+                    throw new InvalidOperationException("Сначала отключите и удалите отдельное дерево переписки.");
                 string verb=action==ExtensionAction.Remove?"remove":action==ExtensionAction.Recover?"recover":"install";
                 int code;string details=Invoke(root,spec,verb,out code);
                 if(details.Length>2500)details=details.Substring(0,2500)+"…";

@@ -32,6 +32,42 @@ class CatalogChecks {
      File.Delete(installer);
    }
    Check(OfficeExtensions.ResultText(2).Contains("отменена")&&OfficeExtensions.ResultText(3).Contains("замечаниями"),"Outcome codes");
+   info.TreeConflict=true;info.State=ExtensionState.NotRegistered;
+   Check(!info.Can(ExtensionAction.Install),"Unified Outlook migration blocked by separate tree");
+   info.State=ExtensionState.Current;Check(!info.Can(ExtensionAction.Update)&&info.Can(ExtensionAction.Remove),
+       "Conflict permits removing the unified add-in, not replacing the separate tree");
+   var tree=new ConversationInfo{PackageReady=true,State=ConversationState.Absent};
+   Check(tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Only explicit enable when absent");
+   tree.State=ConversationState.Current;
+   Check(tree.Can(ExtensionAction.Remove)&&tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Install),"Current tree actions");
+   tree.AppRunning=true;Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update),"Running app gate");
+   tree.AppRunning=false;tree.State=ConversationState.Conflict;
+   Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
+   tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
+   Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
+   Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
+       ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
+       ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
+       "Versioned status exit-code contract");
+   using(var exe=new MemoryStream(new byte[]{1,2,3}))
+   using(var dll=new MemoryStream(new byte[]{4,5,6}))
+   using(var config=new MemoryStream(new byte[]{7,8,9}))
+   using(var manifest=new MemoryStream()){
+       manifest.Write(System.Text.Encoding.ASCII.GetBytes("OMTSEC01"),0,8);
+       using(var sha=System.Security.Cryptography.SHA256.Create()){
+           foreach(var stream in new[]{exe,dll,config}){var hash=sha.ComputeHash(stream);manifest.Write(hash,0,hash.Length);}
+       }
+       manifest.Write(new byte[384],0,384);manifest.Position=0;
+       string pin=OfficeExtensions.Hash(manifest);
+       Check(ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Pinned manifest and three exact file hashes");
+       Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,new string('0',64))&&
+           !ConversationExtension.MatchManifest(manifest,exe,dll,config,""),"Missing or wrong trusted digest rejected");
+       exe.Position=0;exe.WriteByte(9);
+       Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Payload tampering rejected");
+       exe.Position=0;exe.WriteByte(1);manifest.Position=487;manifest.WriteByte(1);
+       Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Manifest tampering rejected");
+   }
+   Check(!ConversationExtension.Inspect(layout,null).PackageReady,"No trusted digest, no subprocess");
    var explorer=new ExplorerInfo{Known=true,Supported=true,SignedCandidate=false};
    Check(!explorer.Can(ExtensionAction.Install),"Unsigned MSIX blocked");
    explorer.SignedCandidate=true;Check(explorer.Can(ExtensionAction.Install),"Verified candidate install policy");
