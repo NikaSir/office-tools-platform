@@ -37,6 +37,16 @@ namespace OfficeTools {
                     }
                 }
                 if(Brand.Key(new Entry{Kind="external-exe",Target="./Apps/Office Agenda/OfficeAgenda.exe"})!="agenda"||Brand.Key(new Entry{Kind="web",Target="https://example.org/a?x=1"})!="web"||Brand.Key(new Entry{Kind="external-exe",Target="C:/test.exe"})!="app")throw new Exception("Icon mapping");
+                // Use the built EXE as an arbitrary external program: the source glyph must be extracted, not the generic app icon.
+                using(var actual=Brand.EntryArtwork(new Entry{Target=args[0],Category="Общие"},50))
+                using(var fallback=Brand.Artwork("app",50)){
+                    int blue=0,different=0;
+                    for(int y=0;y<50;y++)for(int x=0;x<50;x++){var c=actual.GetPixel(x,y);if(c.A>200&&c.B>170&&c.R<100&&c.G<150)blue++;if(c.ToArgb()!=fallback.GetPixel(x,y).ToArgb())different++;}
+                    if(blue<100||different<100)throw new Exception("External EXE source icon was not extracted.");
+                }
+                using(var missing=Brand.EntryArtwork(new Entry{Target=@"C:\missing-"+Guid.NewGuid().ToString("N")+".exe"},50))
+                using(var fallback=Brand.Artwork("app",50))
+                    if(missing.GetPixel(25,25).ToArgb()!=fallback.GetPixel(25,25).ToArgb())throw new Exception("Missing EXE fallback failed.");
                 Console.WriteLine("Brand icons, EXE glyph and catalog mapping passed.");return 0;
             }catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }

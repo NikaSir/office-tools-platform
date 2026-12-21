@@ -55,6 +55,28 @@ class CatalogChecks {
    Check(Store.Status(new Entry{Name="Missing",Target=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString()+".exe")})=="Недоступно","Missing target");
    loaded.Entries.RemoveAt(0);Store.Save(path,loaded);
    Check(File.Exists(path+".bak")&&Store.Load(path+".bak").Entries.Count==127&&Store.Load(path).Entries.Count==126,"Atomic backup");
+   var v1=Path.Combine(Path.GetDirectoryName(path),"legacy.json");
+   var a=new Entry{Name="Legacy",Target=@"C:\Windows\notepad.exe",Profile=true};
+   var legacy=new Catalog{Version=1,ProfileName="Рабочий",StartProfile=true,Profiles=null,Entries=new List<Entry>{a,new Entry{Name="Shortcut",Kind="shortcut",Target=@"C:\test.lnk",Profile=true}}};
+   using(var stream=File.Create(v1))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,legacy);
+   var original=File.ReadAllBytes(v1);var migrated=Store.Load(v1);
+   Check(migrated.Version==2&&migrated.Profiles.Count==1&&migrated.AutoStartProfileId==migrated.Profiles[0].Id&&migrated.LaunchEntries(migrated.AutoStartProfileId).Single().Id==a.Id,"v1 migration");
+   Check(File.ReadAllBytes(v1).SequenceEqual(original),"Load never overwrites legacy");
+   var next=new LaunchProfile{Name="Документы"};migrated.Profiles.Add(next);migrated.SetMembership(a.Id,migrated.Profiles.Select(p=>p.Id));migrated.AutoStartProfileId=next.Id;
+   Store.Save(v1,migrated);var saved=Store.Load(v1);
+   Check(saved.Profiles.Count==2&&saved.LaunchEntries(next.Id).Single().Id==a.Id&&saved.AutoStartProfileId==next.Id,"Multiple profiles roundtrip");
+   Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Original migration backup");
+   saved.Profiles[1].Name="рабочий";Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].Name="Документы";
+   saved.Profiles[1].EntryIds.Add(Guid.NewGuid().ToString("N"));Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].EntryIds.RemoveAt(1);
+   saved.Profiles.RemoveAt(1);Reject(()=>Store.ValidateCatalog(saved));saved.AutoStartProfileId=null;Store.Save(v1,saved);
+   Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Migration backup survives later saves");
+   var install=Path.Combine(Path.GetDirectoryName(path),"Office16");Directory.CreateDirectory(install);
+   File.WriteAllText(Path.Combine(install,"WINWORD.EXE"),"fixture");File.WriteAllText(Path.Combine(install,"EXCEL.EXE"),"fixture");
+   Func<string,IEnumerable<string>> fake=exe=>new[]{Path.Combine(install,"wrong.exe"),Path.Combine(install,exe)};
+   var office=OfficeDiscovery.FindNew(layout,new Entry[0],fake);
+   Check(office.Count==2&&office.All(e=>e.Category=="MSOffice"&&!e.Profile&&e.Runtime==""),"MSOffice discovery");
+   Check(OfficeDiscovery.FindNew(layout,office,fake).Count==0,"MSOffice deduplication");
+   Check(OfficeDiscovery.FindNew(layout,new[]{office[0]},fake).Count==1,"MSOffice retains manually added targets");
    if(args.Length==2){
     var rt=RuntimeLocator.Find(args[0],null);
     Check(rt!=null&&rt.Local&&rt.Version.ToString()=="10.0.16","Local runtime detection");

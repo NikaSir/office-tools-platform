@@ -10,7 +10,7 @@ namespace OfficeTools {
         static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
         static Control[] Walk(Control c){return new[]{c}.Concat(c.Controls.Cast<Control>().SelectMany(Walk)).ToArray();}
         static T Find<T>(Control c,string name) where T:Control{return (T)c.Controls.Find(name,true).Single();}
-        static Entry Item(string id,string name,string path,string category){return new Entry{Id=id,Name=name,Target=path,Category=category,Kind="external-exe"};}
+        static Entry Item(string id,string name,string path,string category){return new Entry{Id=Guid.NewGuid().ToString("N"),Name=name,Target=path,Category=category,Kind="external-exe"};}
         static void Pump(){Application.DoEvents();}
         static void Capture(Control control,string path){
             Pump();Thread.Sleep(120);Pump();
@@ -50,7 +50,7 @@ namespace OfficeTools {
         }
         static void Cards(FlowLayoutPanel panel,int count){
             var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
-            foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(bmp.GetPixel(bmp.Width/2,bmp.Height/2).A>0,"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
+            foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(Enumerable.Range(0,bmp.Width).Any(x=>Enumerable.Range(0,bmp.Height).Any(y=>bmp.GetPixel(x,y).A>0)),"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
         }
         [STAThread] static int Main(string[] args){
             try{
@@ -60,37 +60,51 @@ namespace OfficeTools {
                     Item("1","Office Agenda","./Apps/Office Agenda/OfficeAgenda.exe","Office Tools"),
                     Item("2","Office Mail Ticker","./Apps/Office Mail Ticker/OfficeMailTicker.exe","Office Tools"),
                     Item("3","Office Link","./Apps/Office Link/OfficeLink.exe","Office Tools"),
-                    Item("4","Заметки","C:/Windows/notepad.exe","Внешние")}};
+                    Item("4","Заметки","C:/Windows/notepad.exe","Внешние"),
+                    Item("5","Microsoft Word","C:/Program Files/Microsoft Office/root/Office16/WINWORD.EXE","MSOffice")}};
+                catalog.Profiles[0].EntryIds.Add(catalog.Entries[1].Id);
+                var second=new LaunchProfile{Name="Совещания",EntryIds=new List<string>{catalog.Entries[0].Id,catalog.Entries[4].Id}};catalog.Profiles.Add(second);catalog.AutoStartProfileId=catalog.Profiles[0].Id;
                 using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
                 using(var form=new Launcher(signal,false,catalog)){
                     form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
-                    Cards(cards,4);Check(cards.Visible&&!list.Visible,"Default view is not cards");
+                    Cards(cards,5);Check(cards.Visible&&!list.Visible,"Default view is not cards");
                     search.Text="Agenda";Pump();Cards(cards,1);
                     search.Text="nothing matches";Pump();Cards(cards,0);Check(cards.Controls.OfType<Label>().Any(),"Missing empty state");
-                    search.Clear();Pump();Cards(cards,4);
+                    search.Clear();Pump();Cards(cards,5);
                     Walk(form).OfType<Button>().Single(b=>b.Text=="Office Tools").PerformClick();Pump();Cards(cards,3);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="MSOffice").PerformClick();Pump();Cards(cards,1);
                     Walk(form).OfType<Button>().Single(b=>b.Text=="Внешние").PerformClick();Pump();Cards(cards,1);
-                    Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,4);
-                    toggle.PerformClick();Pump();Check(list.Visible&&!cards.Visible&&list.Items.Count==4,"Table view broken");
-                    toggle.PerformClick();Pump();Cards(cards,4);
-                    form.Size=new Size(650,430);Pump();Cards(cards,4);CheckWindowStyle(form);
-                    form.Size=new Size(880,620);Pump();Cards(cards,4);CheckWindowStyle(form);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,5);
+                    toggle.PerformClick();Pump();Check(list.Visible&&!cards.Visible&&list.Items.Count==5,"Table view broken");
+                    toggle.PerformClick();Pump();Cards(cards,5);
+                    form.Size=new Size(650,430);Pump();Cards(cards,5);CheckWindowStyle(form);
+                    form.Size=new Size(880,620);Pump();Cards(cards,5);CheckWindowStyle(form);
                     var header=Find<TableLayoutPanel>(form,"NikaSHeader");Check(header.Visible&&header.Height>30,"NikaS header missing");
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta008-");
-                    using(var profile=new ProfileDialog("Рабочий",false,false,form.Icon,false)){
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta009-");
+                    using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);
                         Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
                         var name=Find<TextBox>(profile,"ProfileName");Check(name.Text=="Рабочий","Profile draft missing");
                         Check(profile.CancelButton!=null&&profile.AcceptButton!=null,"Missing keyboard commands");
-                        Capture(profile,prefix+"profile.png");profile.Close();
+                        var selector=Find<ComboBox>(profile,"ProfileSelector");var members=Find<CheckedListBox>(profile,"ProfileMembers");var auto=Find<ComboBox>(profile,"AutoStartProfile");
+                        Check(selector.Items.Count==2&&auto.SelectedIndex==1&&members.CheckedItems.Count==1,"Profile initial choices");
+                        selector.SelectedIndex=1;Pump();Check(members.CheckedItems.Count==2,"Second profile membership");
+                        auto.SelectedIndex=2;Pump();Check(profile.Result.AutoStartProfileId==second.Id,"Autostart choice");
+                        Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
+                        Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
+                        Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
+                        selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
+                        Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
+                        Check(profile.Result.AutoStartProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
+                        profile.Close();
                     }
-                    using(var entry=new EntryDialog(catalog.Entries[1],null,false)){
+                    using(var entry=new EntryDialog(catalog.Entries[1],null,false,catalog.Profiles)){
                         entry.Show(form);Pump();CheckWindowStyle(entry);Check(Find<Panel>(entry,"DialogFooter").Visible,"Editor footer missing");
-                        Capture(entry,prefix+"entry.png");entry.Close();
+                        Check(Find<CheckedListBox>(entry,"EntryProfiles").CheckedItems.Count==1,"Entry membership");Capture(entry,prefix+"entry.png");entry.Close();
                     }
                     var menu=form.TrayMenuForChecks;Check(menu.Font.Name=="Segoe UI"&&menu.Font.SizeInPoints==10,"Tray font differs from Mail Ticker");
                     Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");

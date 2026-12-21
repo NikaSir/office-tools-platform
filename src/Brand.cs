@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools {
     internal static class Brand {
-        internal const string Version="0.1.0-beta008";
+        internal const string Version="0.1.0-beta009";
         static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
@@ -34,6 +34,24 @@ namespace OfficeTools {
                     }
                 }
             }
+        }
+        // Read the installed executable's own icon without starting it or copying its resources to disk.
+        internal static Bitmap EntryArtwork(Entry entry,int size) {
+            var key=Key(entry);
+            if((entry.Kind=="external-exe"||entry.Kind=="portable") &&
+                !(String.Equals(entry.Category,"Office Tools",StringComparison.OrdinalIgnoreCase)&&key!="app")) {
+                try{
+                    string path=Layout.Resolve(Store.Root,entry.Target);
+                    if(!path.StartsWith(@"\\",StringComparison.Ordinal)&&new DriveInfo(Path.GetPathRoot(path)).DriveType==DriveType.Fixed&&File.Exists(path)){
+                        using(var icon=Icon.ExtractAssociatedIcon(path))if(icon!=null)using(var image=icon.ToBitmap()){
+                            var bitmap=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                            using(var g=Graphics.FromImage(bitmap)){g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;g.DrawImage(image,0,0,size,size);}
+                            return bitmap;
+                        }
+                    }
+                }catch(Exception ex) when(ex is IOException||ex is ArgumentException||ex is UnauthorizedAccessException||ex is System.ComponentModel.Win32Exception||ex is System.Runtime.InteropServices.ExternalException||ex is NotSupportedException||ex is System.Security.SecurityException){}
+            }
+            return Artwork(key,size);
         }
         internal static void CardStyle(Button b) {
             b.FlatStyle=SystemInformation.HighContrast?FlatStyle.System:FlatStyle.Flat;

@@ -20,37 +20,85 @@ namespace OfficeTools {
         [DataMember(Name="runtime")] public string Runtime = "";
         [DataMember(Name="profile")] public bool Profile;
     }
+    [DataContract] public sealed class LaunchProfile {
+        [DataMember(Name="id")] public string Id=Guid.NewGuid().ToString("N");
+        [DataMember(Name="name")] public string Name="Рабочий";
+        [DataMember(Name="entryIds")] public List<string> EntryIds=new List<string>();
+        public LaunchProfile Copy(){return new LaunchProfile{Id=Id,Name=Name,EntryIds=new List<string>(EntryIds)};}
+        public override string ToString(){return Name;}
+    }
     [DataContract] public sealed class Catalog {
-        [DataMember(Name="schemaVersion")] public int Version = 1;
+        [DataMember(Name="schemaVersion")] public int Version = 2;
         [DataMember(Name="entries")] public List<Entry> Entries = new List<Entry>();
-        [DataMember(Name="profileName")] public string ProfileName = "Рабочий";
-        [DataMember(Name="startProfile")] public bool StartProfile;
+        // Legacy v1 fields are read for a lossless, explicit migration. Never used to launch v2.
+        [DataMember(Name="profileName",EmitDefaultValue=false)] public string ProfileName;
+        [DataMember(Name="startProfile",EmitDefaultValue=false)] public bool StartProfile;
+        [DataMember(Name="profiles",EmitDefaultValue=false)] public List<LaunchProfile> Profiles=new List<LaunchProfile>{new LaunchProfile()};
+        [DataMember(Name="autoStartProfileId",EmitDefaultValue=false)] public string AutoStartProfileId;
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId};}
+        public Entry[] LaunchEntries(string profileId){
+            var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
+            if(p==null)return new Entry[0];
+            var ids=new HashSet<string>(p.EntryIds,StringComparer.Ordinal);
+            return Entries.Where(e=>e.Kind!="shortcut"&&ids.Contains(e.Id)).ToArray();
+        }
+        public void SetMembership(string entryId,IEnumerable<string> profileIds){
+            var selected=new HashSet<string>(profileIds,StringComparer.Ordinal);
+            foreach(var p in Profiles){p.EntryIds.RemoveAll(x=>x==entryId);if(selected.Contains(p.Id))p.EntryIds.Add(entryId);}
+        }
     }
     public static class Store {
         public static string Root { get { return Layout.Root; } }
         public static string CatalogPath { get { return Path.Combine(Root,"Config","Launcher","catalog.json"); } }
-        public static Catalog Load(string path) {
-            if (!File.Exists(path)) return new Catalog();
+        static Catalog ReadRaw(string path){
             using (var stream = File.OpenRead(path)) {
-                if (stream.Length > 4*1024*1024) throw new InvalidDataException("Каталог превышает 4 МБ.");
-                var data=(Catalog)new DataContractJsonSerializer(typeof(Catalog)).ReadObject(stream);
-                if(data==null || data.Version!=1 || data.Entries==null || data.Entries.Count>2000) throw new InvalidDataException("Неподдерживаемый каталог.");
-                var ids=new HashSet<string>(StringComparer.Ordinal);
-                foreach(var e in data.Entries) { Validate(e); if(!ids.Add(e.Id)) throw new InvalidDataException("Повтор ID."); }
-                return data;
+                if(stream.Length>4*1024*1024)throw new InvalidDataException("Каталог превышает 4 МБ.");
+                return (Catalog)new DataContractJsonSerializer(typeof(Catalog)).ReadObject(stream);
             }
         }
+        public static Catalog Load(string path) {
+            if(!File.Exists(path))return new Catalog();
+            var data=ReadRaw(path);
+            if(data==null||(data.Version!=1&&data.Version!=2)||data.Entries==null||data.Entries.Count>2000)throw new InvalidDataException("Неподдерживаемый каталог.");
+            if(data.Version==1){
+                var p=new LaunchProfile{Name=String.IsNullOrWhiteSpace(data.ProfileName)?"Рабочий":data.ProfileName.Trim(),EntryIds=data.Entries.Where(e=>e!=null&&e.Profile&&e.Kind!="shortcut").Select(e=>e.Id).ToList()};
+                // v1 accepted arbitrary names. Preserve ordinary names, trim whitespace, cap to the new UI limit.
+                p.Name=new String(p.Name.Select(c=>Char.IsControl(c)?' ':c).ToArray()).Trim();
+                if(p.Name.Length>150)p.Name=p.Name.Substring(0,150).Trim();
+                if(p.Name.Length==0)p.Name="Рабочий";
+                data.Profiles=new List<LaunchProfile>{p};data.AutoStartProfileId=data.StartProfile?p.Id:null;data.Version=2;
+                data.ProfileName=null;data.StartProfile=false;
+                foreach(var e in data.Entries)if(e!=null)e.Profile=false;
+            }
+            ValidateCatalog(data);return data;
+        }
+        public static void ValidateCatalog(Catalog data){
+            if(data==null||data.Version!=2||data.Entries==null||data.Entries.Count>2000||data.Profiles==null||data.Profiles.Count>32)throw new InvalidDataException("Неподдерживаемый каталог или превышен лимит (32 профиля, 2000 записей).");
+            var ids=new Dictionary<string,Entry>(StringComparer.Ordinal);
+            foreach(var e in data.Entries){Validate(e);if(ids.ContainsKey(e.Id))throw new InvalidDataException("Повтор ID.");ids.Add(e.Id,e);}
+            var profileIds=new HashSet<string>(StringComparer.Ordinal);
+            var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var p in data.Profiles){
+                Guid id;
+                if(p==null||!Guid.TryParseExact(p.Id,"N",out id)||!profileIds.Add(p.Id)||String.IsNullOrWhiteSpace(p.Name)||p.Name.Length>150||p.Name!=p.Name.Trim()||p.Name.Any(Char.IsControl)||!names.Add(p.Name)||p.EntryIds==null||p.EntryIds.Count>2000||p.EntryIds.Any(x=>x==null||!ids.ContainsKey(x)||ids[x].Kind=="shortcut")||p.EntryIds.Distinct(StringComparer.Ordinal).Count()!=p.EntryIds.Count)
+                    throw new InvalidDataException("Некорректный профиль: проверьте уникальность имени и состав приложений.");
+            }
+            if(!String.IsNullOrEmpty(data.AutoStartProfileId)&&!profileIds.Contains(data.AutoStartProfileId))throw new InvalidDataException("Профиль автозапуска не найден.");
+        }
         public static void Save(string path,Catalog data) {
-            if(data.Entries.Count>2000) throw new InvalidDataException("Не более 2000 записей.");
-            var ids=new HashSet<string>(StringComparer.Ordinal);
-            foreach(var e in data.Entries) { Validate(e); if(!ids.Add(e.Id)) throw new InvalidDataException("Повтор ID."); }
+            ValidateCatalog(data);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try {
                 using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                     new DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,data); stream.Flush(true);
+                    if(stream.Length>4*1024*1024)throw new InvalidDataException("Каталог превышает 4 МБ.");
                 }
-                if(File.Exists(path)) File.Replace(temp,path,path+".bak"); else File.Move(temp,path);
+                if(File.Exists(path)) {
+                    // Preserve the exact old file once, before replacing it. The rolling .bak remains independent.
+                    if(!File.Exists(path+".v1.bak")&&ReadRaw(path).Version==1)File.Copy(path,path+".v1.bak",false);
+                    File.Replace(temp,path,path+".bak");
+                }else File.Move(temp,path);
             } finally { if(File.Exists(temp)) File.Delete(temp); }
         }
         public static bool IsWeb(string value) {
