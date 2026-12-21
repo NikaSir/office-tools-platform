@@ -2,6 +2,7 @@
 param(
     [string]$Root,
     [string]$Archive,
+    [string]$CoreArchive,
     [switch]$Download
 )
 $ErrorActionPreference='Stop'
@@ -14,18 +15,24 @@ if(!$Root){
 $Root=[IO.Path]::GetFullPath($Root)
 $manifest=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-package.json') -Raw | ConvertFrom-Json
 if($manifest.schemaVersion -ne 1 -or $manifest.architecture -ne 'x64' -or $manifest.runtimeVersion -ne '10.0.16' -or $manifest.file -ne 'windowsdesktop-runtime-10.0.16-win-x64.zip' -or $manifest.url -ne 'https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.16/windowsdesktop-runtime-10.0.16-win-x64.zip' -or $manifest.sha512 -ne '081637c3a6da892d79d44b7590bbfb5d773788999b91b56dc3a944bc292f5c52a158861b3d71f685037702604aec89e48b2d938407d44b582eb80513de361a76'){throw 'Unrecognized runtime manifest.'}
-if(!$Archive){$Archive=Join-Path $PSScriptRoot $manifest.file}
-$Archive=[IO.Path]::GetFullPath($Archive)
-if(!(Test-Path -LiteralPath $Archive -PathType Leaf)){
-    if(!$Download){throw "Missing Microsoft archive: $Archive. Supply -Archive or explicitly use -Download."}
-    $tmp="$Archive.$([Guid]::NewGuid().ToString('N')).download"
-    try {
-        Invoke-WebRequest -Uri $manifest.url -OutFile $tmp
-        if((Get-FileHash -LiteralPath $tmp -Algorithm SHA512).Hash -ne $manifest.sha512){throw 'Downloaded file SHA512 mismatch.'}
-        [IO.File]::Move($tmp,$Archive)
-    }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}}
+if($manifest.coreFile -ne 'dotnet-runtime-10.0.16-win-x64.zip' -or $manifest.coreUrl -ne 'https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-win-x64.zip' -or $manifest.coreSha512 -ne '49d59abed15d08c1369a9b8b4441dc472ef95a915d38c0c1090d0b2d6b5fa9e430cf4e6a410629afeab54dac4b3b0d102ebcdc07ae3930f5954dcf8fe0c30858'){throw 'Unrecognized Core runtime manifest.'}
+function Get-VerifiedArchive([string]$path,[string]$file,[string]$url,[string]$hash){
+    if(!$path){$path=Join-Path $PSScriptRoot $file}
+    $path=[IO.Path]::GetFullPath($path)
+    if(!(Test-Path -LiteralPath $path -PathType Leaf)){
+        if(!$Download){throw "Missing Microsoft archive: $path. Supply both archives or explicitly use -Download."}
+        $tmp="$path.$([Guid]::NewGuid().ToString('N')).download"
+        try{
+            Invoke-WebRequest -Uri $url -OutFile $tmp
+            if((Get-FileHash -LiteralPath $tmp -Algorithm SHA512).Hash -ne $hash){throw 'Downloaded file SHA512 mismatch.'}
+            [IO.File]::Move($tmp,$path)
+        }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}}
+    }
+    if((Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash -ne $hash){throw 'Runtime archive SHA512 mismatch; no files extracted.'}
+    return $path
 }
-if((Get-FileHash -LiteralPath $Archive -Algorithm SHA512).Hash -ne $manifest.sha512){throw 'Runtime archive SHA512 mismatch; no files extracted.'}
+$Archive=Get-VerifiedArchive $Archive $manifest.file $manifest.url $manifest.sha512
+$CoreArchive=Get-VerifiedArchive $CoreArchive $manifest.coreFile $manifest.coreUrl $manifest.coreSha512
 $parent=Join-Path $Root 'Runtime/dotnet'
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 $destination=Join-Path $parent ($manifest.runtimeVersion+'-x64')
@@ -40,22 +47,31 @@ function Assert-Runtime([string]$path){
 # Verify every file against the original ZIP when reusing an existing deployment.
 # No binary from an existing destination runs before archive comparison.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip=[IO.Compression.ZipFile]::OpenRead($Archive)
+$zips=@()
 $stage=Join-Path $parent ('.stage-'+[Guid]::NewGuid().ToString('N'))
 $paths=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $entries=@()
 try{
-    if($zip.Entries.Count -gt 10000){throw 'Too many ZIP entries.'}
+    $zips+=@([IO.Compression.ZipFile]::OpenRead($CoreArchive))
+    $zips+=@([IO.Compression.ZipFile]::OpenRead($Archive))
     $total=0L
+    foreach($zip in $zips){
+    if($zip.Entries.Count -gt 10000){throw 'Too many ZIP entries.'}
     foreach($entry in $zip.Entries){
         $n=$entry.FullName.Replace('\','/')
         if($n.StartsWith('/') -or $n.Contains(':') -or ($n.Split('/') -contains '..') -or ($n.Split('/') -contains '.')){throw "Unsafe ZIP path: $n"}
         if(($entry.ExternalAttributes -band 0x400) -ne 0 -or (($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw "Unsafe ZIP link: $n"}
         if($n.EndsWith('/')){continue}
-        if(!$paths.Add($n)){throw "Duplicate ZIP path: $n"}
+        if(!$paths.Add($n)){
+            if($zip -eq $zips[1] -and $n -match '^(LICENSE|THIRD[-_ ]?PARTY[-_ ]?NOTICES|ThirdPartyNotices)(\.txt)?$'){
+                $n="Notices/Desktop/$n"
+                if(!$paths.Add($n)){throw "Duplicate notice path: $n"}
+            }else{throw "Duplicate ZIP path: $n"}
+        }
         $total+=$entry.Length
         if($total -gt 1GB){throw 'ZIP extraction limit exceeded.'}
         $entries+=@([pscustomobject]@{Entry=$entry;Name=$n})
+    }
     }
     if(Test-Path -LiteralPath $destination){
         if((Get-Item -LiteralPath $destination).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Runtime directory is a reparse point.'}
@@ -96,6 +112,6 @@ try{
     [IO.Directory]::Move($stage,$destination)
     Write-Output $destination
 }finally{
-    $zip.Dispose()
+    foreach($zip in $zips){$zip.Dispose()}
     if(Test-Path -LiteralPath $stage){Remove-Item -LiteralPath $stage -Recurse -Force}
 }
