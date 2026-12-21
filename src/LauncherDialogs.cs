@@ -43,7 +43,7 @@ namespace OfficeTools {
         internal bool Startup{get{return startup.Checked;}}
         internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null){
             draft=original.Copy();
-            Text="Профили и автозапуск";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,620);
+            Text="Профили и автозапуск";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
             // The scroll viewport owns all content. Only the application list grows; footer is outside it.
             // At small monitor heights the entire body can scroll, never clip the last combo box.
@@ -121,7 +121,7 @@ namespace OfficeTools {
         internal void FitWorkArea(){
             var area=Screen.FromControl(this).WorkingArea;
             if(area.IsEmpty)return;
-            MinimumSize=new Size(Math.Min((int)Math.Round(600*DeviceDpi/96f),area.Width),Math.Min((int)Math.Round(620*DeviceDpi/96f),area.Height));
+            MinimumSize=new Size(Math.Min((int)Math.Round(600*DeviceDpi/96f),area.Width),Math.Min((int)Math.Round(680*DeviceDpi/96f),area.Height));
             int width=Math.Min(Width,area.Width),height=Math.Min(Height,area.Height);
             int x=Math.Max(area.Left,Math.Min(Left,area.Right-width)),y=Math.Max(area.Top,Math.Min(Top,area.Bottom-height));
             var bounds=new Rectangle(x,y,width,height);if(Bounds!=bounds)Bounds=bounds;

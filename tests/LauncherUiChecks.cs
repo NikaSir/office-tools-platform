@@ -115,7 +115,10 @@ namespace OfficeTools {
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
-                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile-small.png");
+                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);
+                        var viewport=Find<Panel>(profile,"ProfileViewport");
+                        if(viewport.VerticalScroll.Visible){viewport.ScrollControlIntoView(Find<Label>(profile,"StartupStatus"));Pump();Check(viewport.RectangleToScreen(viewport.ClientRectangle).Contains(auto.RectangleToScreen(auto.ClientRectangle)),"Autostart must scroll fully into view");viewport.AutoScrollPosition=Point.Empty;Pump();}
+                        Capture(profile,prefix+"profile-small.png");
                         profile.Size=new Size(760,690);profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
                         Check(profile.Result.AutoStartProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
                         profile.Close();
