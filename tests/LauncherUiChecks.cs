@@ -24,9 +24,29 @@ namespace OfficeTools {
                     live=colors.Count>16;
                 }catch(System.ComponentModel.Win32Exception){}
                 if(!live)control.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
+                if(live && control is NikaSWindow && !SystemInformation.HighContrast){
+                    Color header=Color.FromArgb(255,233,168);
+                    int y=Math.Max(4,(int)Math.Round(25*control.DeviceDpi/96f));
+                    int x=Math.Max(2,(int)Math.Round(3*control.DeviceDpi/96f));
+                    bool Near(Color c,Color expected){return Math.Abs(c.R-expected.R)<=4&&Math.Abs(c.G-expected.G)<=4&&Math.Abs(c.B-expected.B)<=4;}
+                    Check(Near(image.GetPixel(x,y),header)&&Near(image.GetPixel(image.Width-1-x,y),header),"Live window has mismatching side header margins");
+                    Check(Near(image.GetPixel(image.Width/2,x),header),"Live window has mismatching top header margin");
+                    Check(Near(image.GetPixel(image.Width-1-x,image.Height/2),Color.White),"Live background differs from the white Mail Ticker surface");
+                }
                 Console.WriteLine(Path.GetFileName(path)+": "+(live?"screen capture":"control render"));
                 image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
             }
+        }
+        static void CheckWindowStyle(Form form){
+            if(SystemInformation.HighContrast)return;
+            var header=Find<TableLayoutPanel>(form,"NikaSHeader");
+            var underlay=Find<Control>(form,"NikaSHeaderUnderlay");
+            Color expectedHeader=Color.FromArgb(255,233,168);
+            Check(form.BackColor.ToArgb()==Color.White.ToArgb(),"Window background must match Mail Ticker Surface (#FFFFFF)");
+            Check(header.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header color differs from Mail Ticker");
+            Check(underlay.Visible&&underlay.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header edge fill missing or wrong color");
+            Check(underlay.Left==0&&underlay.Top==0&&underlay.Width==form.ClientSize.Width&&underlay.Bottom==header.Bottom,"Header must fill top and side window margins");
+            Check(header.Font.FontFamily.Name=="Segoe UI","Header font family differs");
         }
         static void Cards(FlowLayoutPanel panel,int count){
             var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
@@ -43,7 +63,7 @@ namespace OfficeTools {
                     Item("4","Заметки","C:/Windows/notepad.exe","Внешние")}};
                 using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
                 using(var form=new Launcher(signal,false,catalog)){
-                    form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();
+                    form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
                     Cards(cards,4);Check(cards.Visible&&!list.Visible,"Default view is not cards");
                     search.Text="Agenda";Pump();Cards(cards,1);
@@ -54,22 +74,22 @@ namespace OfficeTools {
                     Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,4);
                     toggle.PerformClick();Pump();Check(list.Visible&&!cards.Visible&&list.Items.Count==4,"Table view broken");
                     toggle.PerformClick();Pump();Cards(cards,4);
-                    form.Size=new Size(650,430);Pump();Cards(cards,4);
-                    form.Size=new Size(880,620);Pump();Cards(cards,4);
+                    form.Size=new Size(650,430);Pump();Cards(cards,4);CheckWindowStyle(form);
+                    form.Size=new Size(880,620);Pump();Cards(cards,4);CheckWindowStyle(form);
                     var header=Find<TableLayoutPanel>(form,"NikaSHeader");Check(header.Visible&&header.Height>30,"NikaS header missing");
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta007-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-beta008-");
                     using(var profile=new ProfileDialog("Рабочий",false,false,form.Icon,false)){
-                        profile.Show(form);Pump();
+                        profile.Show(form);Pump();CheckWindowStyle(profile);
                         Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
                         var name=Find<TextBox>(profile,"ProfileName");Check(name.Text=="Рабочий","Profile draft missing");
                         Check(profile.CancelButton!=null&&profile.AcceptButton!=null,"Missing keyboard commands");
                         Capture(profile,prefix+"profile.png");profile.Close();
                     }
                     using(var entry=new EntryDialog(catalog.Entries[1],null,false)){
-                        entry.Show(form);Pump();Check(Find<Panel>(entry,"DialogFooter").Visible,"Editor footer missing");
+                        entry.Show(form);Pump();CheckWindowStyle(entry);Check(Find<Panel>(entry,"DialogFooter").Visible,"Editor footer missing");
                         Capture(entry,prefix+"entry.png");entry.Close();
                     }
                     var menu=form.TrayMenuForChecks;Check(menu.Font.Name=="Segoe UI"&&menu.Font.SizeInPoints==10,"Tray font differs from Mail Ticker");
@@ -77,7 +97,7 @@ namespace OfficeTools {
                     menu.Show(form,new Point(40,40));Pump();Capture(menu,prefix+"tray.png");menu.Close();Pump();
                     form.Close();
                 }
-                Console.WriteLine("Real WinForms window: cards, owned artwork, search, filters, table and resizing passed.");return 0;
+                Console.WriteLine("Real WinForms window: cards, owned artwork, search, filters, table, resizing and Mail Ticker header/background parity passed.");return 0;
             }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
         }
     }

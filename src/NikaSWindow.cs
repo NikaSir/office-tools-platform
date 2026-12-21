@@ -38,7 +38,7 @@ namespace OfficeTools
         private static readonly Color DarkHeaderBackground = Color.FromArgb(0x49, 0x3A, 0x18);
 
         private Control header;
-        private readonly HeaderUnderlay headerUnderlay = new HeaderUnderlay { Visible = false, TabStop = false };
+        private readonly HeaderUnderlay headerUnderlay = new HeaderUnderlay { Name = "NikaSHeaderUnderlay", Visible = false, TabStop = false };
         private CornerResizeGrip resizeGrip;
         private NikaSSettingsButton closeButton;
         private CaptionButton minimizeButton;
@@ -59,7 +59,7 @@ namespace OfficeTools
                 return;
             header = BuildHeader();
             Controls.Add(header);
-            headerUnderlay.Dispose();
+            Controls.Add(headerUnderlay);
             SizeGripStyle = SizeGripStyle.Hide;
             resizeGrip = new CornerResizeGrip(this);
             Controls.Add(resizeGrip);
@@ -232,7 +232,9 @@ namespace OfficeTools
             if (maximizeButton != null)
                 maximizeButton.Dark = dark;
             header.Visible = styled;
-
+            headerUnderlay.BackColor = header.BackColor;
+            UpdateHeaderUnderlay();
+            headerUnderlay.Visible = styled;
             if (resizeGrip != null)
                 resizeGrip.Invalidate();
             if (IsHandleCreated)

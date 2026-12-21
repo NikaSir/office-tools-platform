@@ -6,8 +6,8 @@ using System.Windows.Forms;
 
 namespace OfficeTools {
     internal static class Brand {
-        internal const string Version="0.1.0-beta007";
-        static readonly Color Canvas=Color.FromArgb(243,244,246), Ink=Color.FromArgb(32,38,46), Accent=Color.FromArgb(245,196,67), Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
+        internal const string Version="0.1.0-beta008";
+        static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
                 if(s==null)throw new InvalidOperationException("Missing icon: "+key);
@@ -41,7 +41,7 @@ namespace OfficeTools {
         }
         internal static void FormStyle(Form form) {
             form.Font=new Font("Segoe UI",10F,FontStyle.Regular,GraphicsUnit.Point);
-            if(!SystemInformation.HighContrast) {form.BackColor=Canvas;form.ForeColor=Ink;}
+            if(!SystemInformation.HighContrast) {form.BackColor=NikaSColors.Surface;form.ForeColor=Ink;}
         }
         internal static void Apply(Control c) {
             if(SystemInformation.HighContrast)return;
