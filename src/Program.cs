@@ -75,7 +75,7 @@ namespace OfficeTools {
             var previous=appIcons;var oldBig=largeIcons;appIcons=next;largeIcons=big;list.SmallImageList=next;list.LargeImageList=big;if(previous!=null)previous.Dispose();if(oldBig!=null)oldBig.Dispose();
         }
         ImageList MakeImages(int logical){
-            var size=Math.Max(16,Math.Min(192,(int)Math.Round(logical*DeviceDpi/96)));var images=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(size,size)};
+            var size=Math.Max(16,Math.Min(192,(int)Math.Round(logical*DeviceDpi/96.0)));var images=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(size,size)};
             foreach(var key in new[]{"launcher","agenda","ticker","link","folder","web","file","app"})using(var ico=Brand.Load(key,size))images.Images.Add(key,ico);
             return images;
         }
