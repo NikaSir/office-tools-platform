@@ -1,3 +1,12 @@
+# Office Launcher 0.1.1-beta001 — preparation
+
+- New Microsoft Outlook settings and read-only state in the NikaS UI.
+- Separate versioned settings with default-off flags and atomic save.
+- Windows classic Outlook adapter and authority-gated controller, isolated from automatic behavior pending client coordination.
+- No changes to stable releases; no publication from this beta CI. Real Outlook trials pending.
+
+## Historical stable 0.1.0
+
 # Office Launcher 0.1.0
 
 Первый стабильный выпуск Office Launcher, Windows x64, MIT.

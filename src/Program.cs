@@ -90,6 +90,7 @@ namespace OfficeTools {
             cardMenu.Opening+=(sender,args)=>{if(cardMenu.SourceControl is Button && cardMenu.SourceControl.Tag is Entry)selectedId=((Entry)cardMenu.SourceControl.Tag).Id;foreach(ToolStripItem item in cardMenu.Items)item.Enabled=Selected()!=null;};
             list.ContextMenuStrip=cardMenu;
             actionsMenu.Items.Add("Компоненты",null,(sender,args)=>Components());actionsMenu.Items.Add("Импорт portable",null,(sender,args)=>Import());actionsMenu.Items.Add("Изменить запись",null,(sender,args)=>Edit());actionsMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());actionsMenu.Items.Add("Профили и автозапуск",null,(sender,args)=>ProfileSettings());actionsMenu.Items.Add(actionProfiles);
+            actionsMenu.Items.Add("Microsoft Outlook…",null,(sender,args)=>OutlookSettings());
             actionsMenu.Items.Add(new ToolStripSeparator());actionsMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
             actionsMenu.Opening+=(sender,args)=>{actionsMenu.Items[2].Enabled=Selected()!=null;actionsMenu.Items[3].Enabled=Selected()!=null;};
             Brand.Apply(this);Brand.ButtonStyle(add,true);StyleTabs();
@@ -101,6 +102,7 @@ namespace OfficeTools {
             trayMenu.Items.Add("Компоненты…",null,(sender,args)=>WithWindow(Components));
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Настройки…",null,(sender,args)=>WithWindow(ProfileSettings));
+            trayMenu.Items.Add("Microsoft Outlook…",null,(sender,args)=>WithWindow(OutlookSettings));
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Выход",null,(sender,args)=>{exit=true;Close();});
             search.TextChanged+=(sender,args)=>{page=0;RefreshItems();};
@@ -196,6 +198,25 @@ namespace OfficeTools {
             finally{profileRunning=false;if(!disposed)RebuildProfileMenus();}
         }
         static bool ReadStartup(){try{return Store.StartupEnabled();}catch(UnauthorizedAccessException){return false;}catch(System.Security.SecurityException){return false;}catch(IOException){return false;}}
+        void OutlookSettings(){
+            if(profileEditing||profileRunning)return;
+            profileEditing=true;
+            try{
+                string path=Path.Combine(Store.Root,"Config","Launcher","outlook-lifecycle.json");
+                var settings=isDemo?new OutlookLifecycleSettings():OutlookLifecycleSettings.Load(path);
+                using(var dialog=new OutlookSettingsDialog(settings,brandIcon,!isDemo,draft=>{
+                    if(!isDemo)OutlookLifecycleSettings.Save(path,draft);
+                },isDemo?(Func<string>)null:()=> {
+                    var outlookPath=OfficeDiscovery.FindClassicOutlook();
+                    if(outlookPath==null)return "Классический Outlook не обнаружен";
+                    using(var platform=new WindowsOutlookPlatform(outlookPath)){
+                        OutlookExitEvidence evidence;
+                        return OutlookLifecycleController.Describe(platform.Observe(out evidence));
+                    }
+                }))dialog.ShowDialog(this);
+            }catch(Exception ex){Error(ex);}
+            finally{profileEditing=false;}
+        }
         void ProfileSettings(){
             if(profileRunning||profileEditing)return;
             startupConfigured=ReadStartup();profileEditing=true;

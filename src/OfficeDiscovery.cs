@@ -39,6 +39,7 @@ namespace OfficeTools {
                 return path;
             }catch(ArgumentException){return null;}catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}catch(NotSupportedException){return null;}catch(System.Security.SecurityException){return null;}
         }
+        internal static string FindClassicOutlook(){return Candidates("OUTLOOK.EXE").Select(p=>Valid(p,"OUTLOOK.EXE")).FirstOrDefault(p=>p!=null);}
         internal static List<Entry> FindNew(string root,IEnumerable<Entry> existing,Func<string,IEnumerable<string>> candidates=null){
             var result=new List<Entry>();
             foreach(var app in Apps){
