@@ -15,6 +15,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 & build/CatalogChecks.exe
 if ($LASTEXITCODE -ne 0) { throw 'Catalog tests failed.' }
+& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/OutlookLifecycleChecks.exe @references src/OutlookLifecyclePolicy.cs tests/OutlookLifecycleChecks.cs
+if ($LASTEXITCODE -ne 0) { throw 'Outlook lifecycle test compilation failed.' }
+& build/OutlookLifecycleChecks.exe
+if ($LASTEXITCODE -ne 0) { throw 'Outlook lifecycle checks failed.' }
+
 & $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/BrandChecks.exe @references @resources src/Catalog.cs src/Runtime.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs tests/BrandChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Brand checks compilation failed.' }
 & build/BrandChecks.exe (Resolve-Path dist/OfficeLauncher.exe).Path
