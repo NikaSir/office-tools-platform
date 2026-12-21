@@ -27,8 +27,8 @@ namespace OfficeTools {
         [DataMember(Name="startProfile")] public bool StartProfile;
     }
     public static class Store {
-        public static string Root { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OfficeTools"); } }
-        public static string CatalogPath { get { return Path.Combine(Root,"Catalog","catalog.json"); } }
+        public static string Root { get { return Layout.Root; } }
+        public static string CatalogPath { get { return Path.Combine(Root,"Config","Launcher","catalog.json"); } }
         public static Catalog Load(string path) {
             if (!File.Exists(path)) return new Catalog();
             using (var stream = File.OpenRead(path)) {
@@ -66,21 +66,23 @@ namespace OfficeTools {
             if(e==null || !Guid.TryParseExact(e.Id,"N",out id) || String.IsNullOrWhiteSpace(e.Name) || e.Name.Length>150 || e.Target==null || e.Target.Length>4096 || e.Category==null || e.Category.Length>100 || e.Args==null || e.Args.Length>100 || e.Args.Any(a=>a==null||a.Length>4000||a.IndexOf('\0')>=0)) throw new InvalidDataException("Некорректная запись.");
             if(e.Kind=="web") { if(!IsWeb(e.Target)) throw new InvalidDataException("Только HTTP/HTTPS."); }
             else {
-                if(!new[]{"external-exe","portable","shortcut","file","folder"}.Contains(e.Kind) || !AbsolutePath(e.Target)) throw new InvalidDataException("Нужен полный путь к файлу или папке.");
+                if(!new[]{"external-exe","portable","shortcut","file","folder"}.Contains(e.Kind)  ) throw new InvalidDataException("Неизвестный тип записи.");
+                string resolved=Layout.Resolve(Root,e.Target);
                 if((e.Kind=="external-exe"||e.Kind=="portable") && !String.Equals(Path.GetExtension(e.Target),".exe",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Выберите EXE.");
                 if(e.Kind=="shortcut" && !String.Equals(Path.GetExtension(e.Target),".lnk",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Выберите LNK.");
                 if(e.Kind=="portable") {
                     string root=Path.GetFullPath(Path.Combine(Root,"Portable",e.Id))+Path.DirectorySeparatorChar;
-                    if(!Path.GetFullPath(e.Target).StartsWith(root,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Portable должен находиться в собственном каталоге.");
+                    if(!Path.GetFullPath(resolved).StartsWith(root,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Portable должен находиться в собственном каталоге.");
                 }
             }
             if(e.Kind!="external-exe"&&e.Kind!="portable"&&e.Args.Length!=0) throw new InvalidDataException("Аргументы допустимы только для EXE.");
-            if(!String.IsNullOrEmpty(e.WorkingDirectory)&&!AbsolutePath(e.WorkingDirectory)) throw new InvalidDataException("Рабочий каталог должен быть абсолютным.");
+            if(!String.IsNullOrEmpty(e.WorkingDirectory)) Layout.Resolve(Root,e.WorkingDirectory);
             if(e.Runtime!=""&&e.Runtime!="desktop10-x64") throw new InvalidDataException("Недопустимая среда.");
+            if(e.Runtime!=""&&e.Kind!="external-exe"&&e.Kind!="portable")throw new InvalidDataException("Среда выполнения применяется только к EXE.");
         }
         public static bool Equivalent(Entry a,Entry b) {
-            string x=a.Kind=="web"?a.Target:Path.GetFullPath(a.Target).TrimEnd('\\','/');
-            string y=b.Kind=="web"?b.Target:Path.GetFullPath(b.Target).TrimEnd('\\','/');
+            string x=a.Kind=="web"?a.Target:Path.GetFullPath(Layout.Resolve(Root,a.Target)).TrimEnd('\\','/');
+            string y=b.Kind=="web"?b.Target:Path.GetFullPath(Layout.Resolve(Root,b.Target)).TrimEnd('\\','/');
             return a.Kind==b.Kind && String.Equals(x,y,a.Kind=="web"?StringComparison.Ordinal:StringComparison.OrdinalIgnoreCase) && a.Args.SequenceEqual(b.Args);
         }
         public static string Quote(string arg) {
@@ -93,29 +95,25 @@ namespace OfficeTools {
             }
             b.Append('\\',slashes*2).Append('"'); return b.ToString();
         }
-        public static bool RuntimeReady() {
-            string basePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"dotnet","shared");
-            return new[]{"Microsoft.NETCore.App","Microsoft.WindowsDesktop.App"}.All(name=>{
-                string dir=Path.Combine(basePath,name); if(!Directory.Exists(dir)) return false;
-                return Directory.GetDirectories(dir).Any(d=>{Version v;return Version.TryParse(Path.GetFileName(d),out v)&&v.Major==10&&v.Minor==0&&v.Build>=15;});
-            });
-        }
+        public static bool RuntimeReady() {return RuntimeLocator.Current()!=null;}
         public static string Status(Entry e) {
             if(e.Runtime=="desktop10-x64"&&!RuntimeReady()) return "Требуется Desktop Runtime 10 x64";
-            if(e.Kind=="web") return "Ссылка";
-            if(e.Target.StartsWith(@"\\",StringComparison.Ordinal)) return "Сетевой путь — проверка при запуске";
-            return (e.Kind=="folder"?Directory.Exists(e.Target):File.Exists(e.Target))?"Готово":"Недоступно";
+            if(e.Kind=="web")return "Ссылка";
+            string target=Layout.Resolve(Root,e.Target);
+            if(target.StartsWith(@"\\",StringComparison.Ordinal))return "Сетевой путь — проверка при запуске";
+            return (e.Kind=="folder"?Directory.Exists(target):File.Exists(target))?"Готово":"Недоступно";
         }
         public static void Launch(Entry e) {
             Validate(e);
-            if(e.Runtime=="desktop10-x64"&&!RuntimeReady()) throw new InvalidOperationException("Установите .NET Desktop Runtime 10 x64 (10.0.15+), либо выберите автономную Agenda.");
-            if(e.Kind!="web" && !(e.Kind=="folder"?Directory.Exists(e.Target):File.Exists(e.Target))) throw new FileNotFoundException("Цель недоступна.");
-            var p=new ProcessStartInfo(e.Target) { UseShellExecute=true };
-            if(e.Kind=="external-exe"||e.Kind=="portable") {
+            string target=e.Kind=="web"?e.Target:Layout.Resolve(Root,e.Target);
+            if(e.Kind!="web"&&!(e.Kind=="folder"?Directory.Exists(target):File.Exists(target)))throw new FileNotFoundException("Цель недоступна.");
+            var p=new ProcessStartInfo(target){UseShellExecute=true};
+            if(e.Kind=="external-exe"||e.Kind=="portable"){
                 p.Arguments=String.Join(" ",e.Args.Select(Quote));
-                p.WorkingDirectory=String.IsNullOrEmpty(e.WorkingDirectory)?Path.GetDirectoryName(e.Target):e.WorkingDirectory;
+                p.WorkingDirectory=String.IsNullOrEmpty(e.WorkingDirectory)?Path.GetDirectoryName(target):Layout.Resolve(Root,e.WorkingDirectory);
             }
-            using(var process=Process.Start(p)) { } // no child ownership or kill
+            if(e.Runtime=="desktop10-x64")RuntimeLocator.Apply(p,RuntimeLocator.Current());
+            using(var process=Process.Start(p)){}
         }
         public static void SetStartup(bool enabled,string exe) {
             using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) {

@@ -3,13 +3,26 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 class CatalogChecks {
  static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
  static void Reject(Action action){try{action();}catch(InvalidDataException){return;}throw new Exception("Expected rejection.");}
- static int Main(){
+ static int Main(string[] args){
   var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
   try{
+   var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
+   Layout.Ensure(layout);
+   var marker=Path.Combine(layout,"Config","Launcher","keep.txt");File.WriteAllText(marker,"keep");
+   Layout.Ensure(layout);
+   Check(Layout.Directories.All(d=>Directory.Exists(Path.Combine(layout,d)))&&File.ReadAllText(marker)=="keep","Idempotent layout");
+   var internalPath=Path.Combine(layout,"Apps","Office Agenda","OfficeAgenda.exe");
+   var encoded=Layout.Encode(layout,internalPath);
+   Check(encoded=="./Apps/Office Agenda/OfficeAgenda.exe"&&Layout.Resolve(layout,encoded)==internalPath,"Relative path");
+   var moved=Path.Combine(Path.GetDirectoryName(path),"Moved");
+   Check(Layout.Resolve(moved,encoded)==Path.Combine(moved,"Apps","Office Agenda","OfficeAgenda.exe"),"Moved root");
+   Reject(()=>Layout.Resolve(layout,"./Apps/../../escape.exe"));
+   Check(RuntimeLocator.Find(layout,null)==null,"Missing runtime");
    var data=new Catalog();
    for(int i=0;i<125;i++)data.Entries.Add(new Entry{Name="Программа "+i,Category="Инженерия",Target=@"C:\Program Files\Тест\app.exe",Args=new[]{"параметр "+i,"quote\"value","C:\\path with spaces\\"},Profile=i%2==0});
    data.Entries.Add(new Entry{Name="UNC",Kind="folder",Target=@"\\server\share\Папка"});
@@ -30,6 +43,20 @@ class CatalogChecks {
    Check(Store.Status(new Entry{Name="Missing",Target=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString()+".exe")})=="Недоступно","Missing target");
    loaded.Entries.RemoveAt(0);Store.Save(path,loaded);
    Check(File.Exists(path+".bak")&&Store.Load(path+".bak").Entries.Count==127&&Store.Load(path).Entries.Count==126,"Atomic backup");
+   if(args.Length==2){
+    var rt=RuntimeLocator.Find(args[0],null);
+    Check(rt!=null&&rt.Local&&rt.Version.ToString()=="10.0.16","Local runtime detection");
+    var p=new ProcessStartInfo(args[1]){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
+    p.EnvironmentVariables["DOTNET_ROOT_X64"]="C:\\invalid";RuntimeLocator.Apply(p,rt);
+    Check(!p.EnvironmentVariables.ContainsKey("DOTNET_ROOT_X64")&&p.EnvironmentVariables["DOTNET_ROOT"]==rt.Root,"Child environment");
+    using(var process=Process.Start(p)){
+      var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
+      if(!process.WaitForExit(20000)){process.Kill();throw new Exception("Probe timeout");}
+      string output=stdout.GetAwaiter().GetResult();
+      Check(process.ExitCode==0&&output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Length==2&&output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).All(line=>line.StartsWith(rt.Root,StringComparison.OrdinalIgnoreCase)),"Probe actual local framework paths: "+output+stderr.GetAwaiter().GetResult());
+      Console.WriteLine(output);
+    }
+   }
    Console.WriteLine("Catalog checks passed: 127 records, Unicode, spaces, UNC, argument handling, duplicate, validation, backup, missing target.");
    return 0;
   }finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}

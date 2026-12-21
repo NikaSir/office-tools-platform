@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "packageVersion": "0.1.0-beta001",
+  "family": "Microsoft.WindowsDesktop.App",
+  "architecture": "x64",
+  "runtimeVersion": "10.0.16",
+  "file": "windowsdesktop-runtime-10.0.16-win-x64.zip",
+  "url": "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.16/windowsdesktop-runtime-10.0.16-win-x64.zip",
+  "sha512": "081637c3a6da892d79d44b7590bbfb5d773788999b91b56dc3a944bc292f5c52a158861b3d71f685037702604aec89e48b2d938407d44b582eb80513de361a76",
+  "checksumSource": "https://builds.dotnet.microsoft.com/dotnet/checksums/10.0.16-sha.txt"
+}

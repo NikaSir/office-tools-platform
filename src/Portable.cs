@@ -39,7 +39,7 @@ namespace OfficeTools {
                     try { using(var stream=new FileStream(zone,FileMode.CreateNew,FileAccess.Write)) using(var writer=new StreamWriter(stream)) writer.Write("[ZoneTransfer]\r\nZoneId=3\r\n"); }
                     catch(IOException) { using(var stream=new FileStream(zone,FileMode.Open,FileAccess.Read)) { if(stream.Length==0) throw new IOException("Пустая метка безопасности."); } }
                 }
-                e.Target=Path.Combine(dest,Path.GetFileName(exe)); Store.Validate(e); return e;
+                e.Target=Layout.Encode(Store.Root,Path.Combine(dest,Path.GetFileName(exe))); Store.Validate(e); return e;
             } catch { if(Directory.Exists(dest)) Directory.Delete(dest,true); throw; }
         }
     }

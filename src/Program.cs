@@ -18,8 +18,10 @@ namespace OfficeTools {
             using(var reveal=new EventWaitHandle(false,EventResetMode.AutoReset,id+".Reveal")) {
                 if(!first) {reveal.Set();return;}
                 try {
+                    Layout.Ensure(Layout.Root);
                     using(var form=new Launcher(reveal,args.Contains("--minimized"))) Application.Run(form);
-                } finally {mutex.ReleaseMutex();}
+                } catch(Exception ex) {MessageBox.Show(ex.Message,"Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+                finally {mutex.ReleaseMutex();}
             }
         }
     }
@@ -32,7 +34,9 @@ namespace OfficeTools {
         public Launcher(EventWaitHandle reveal,bool minimized) {
             this.reveal=reveal;this.minimized=minimized;
             Text="Office Launcher"; Icon=SystemIcons.Application; Size=new Size(850,530); MinimumSize=new Size(600,380); AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen;
-            try {catalog=Store.Load(file);} catch(Exception ex) {
+            try {catalog=Store.Load(file);
+                string legacy=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OfficeTools","Catalog","catalog.json");
+                if(!File.Exists(file)&&File.Exists(legacy))MessageBox.Show("Найден старый каталог beta001. Он сохранён без изменений; перенос выполняется отдельно.","Office Launcher");} catch(Exception ex) {
                 MessageBox.Show("Каталог не загружен. Исходный файл сохранён. "+ex.Message,"Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Error);
                 throw;
             }
@@ -42,7 +46,7 @@ namespace OfficeTools {
             filters.Controls.Add(new Label {Text="Поиск",AutoSize=true,Margin=new Padding(3,8,3,3)}); search.Width=220; filters.Controls.Add(search);
             filters.Controls.Add(new Label{Text="Категория",AutoSize=true,Margin=new Padding(10,8,3,3)}); categories.Width=160;categories.DropDownStyle=ComboBoxStyle.DropDownList;filters.Controls.Add(categories); root.Controls.Add(filters);
             var actions=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
-            AddButton(actions,"Добавить",()=>Add(null)); AddButton(actions,"Импорт portable",Import); AddButton(actions,"Изменить",Edit); AddButton(actions,"Удалить запись",Remove); AddButton(actions,"Запустить",()=>LaunchSelected()); AddButton(actions,"Профиль",ProfileSettings); AddButton(actions,"Запуск профиля",()=>RunProfile()); root.Controls.Add(actions);
+            AddButton(actions,"Компоненты",Components); AddButton(actions,"Добавить",()=>Add(null)); AddButton(actions,"Импорт portable",Import); AddButton(actions,"Изменить",Edit); AddButton(actions,"Удалить запись",Remove); AddButton(actions,"Запустить",()=>LaunchSelected()); AddButton(actions,"Профиль",ProfileSettings); AddButton(actions,"Запуск профиля",()=>RunProfile()); root.Controls.Add(actions);
             list.Dock=DockStyle.Fill; list.View=View.Details; list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.AllowDrop=true;
             list.Columns.Add("Приложение",210);list.Columns.Add("Категория",120);list.Columns.Add("Тип",100);list.Columns.Add("Состояние",245);list.Columns.Add("Профиль",75);
             list.DoubleClick+=(s,e)=>LaunchSelected();list.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter) {LaunchSelected();e.Handled=true;}};
@@ -67,7 +71,11 @@ namespace OfficeTools {
                 string st;try{st=Store.Status(e);}catch{st="Неизвестно";}
                 var row=new ListViewItem(new[]{e.Name,e.Category,e.Kind,st,e.Profile?"Да":""}){Tag=e};list.Items.Add(row);if(current!=null&&e.Id==current.Id)row.Selected=true;
             }
-            list.EndUpdate();status.Text=catalog.Entries.Count+" записей • "+(Store.RuntimeReady()?"Desktop Runtime 10 x64 доступна":"Desktop Runtime 10 x64 не найдена");
+            list.EndUpdate();var rt=RuntimeLocator.Current();status.Text=catalog.Entries.Count+" записей • "+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption);
+        }
+        void Components(){
+            var rt=RuntimeLocator.Current();
+            MessageBox.Show(this,"Каталог: "+Layout.Root+Environment.NewLine+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption+Environment.NewLine+rt.Root)+Environment.NewLine+".NET Framework используется Launcher независимо. Развёртывание Runtime — отдельный пакет.","Компоненты",MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
         void Error(Exception ex){MessageBox.Show(this,ex.Message,"Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
         bool Commit(Catalog next) {try{Store.Save(file,next);catalog=next;ReloadCategories();RefreshItems();return true;}catch(Exception ex){Error(ex);return false;}}
@@ -81,7 +89,7 @@ namespace OfficeTools {
                 string path=pick.FileName;
                 var choice=MessageBox.Show(this,"Скопировать весь каталог с зависимостями? Да — каталог; Нет — только EXE.\nНе импортируйте установщики. Запуск автоматически не выполняется.","Импорт portable",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
                 if(choice==DialogResult.Cancel)return;
-                try{var e=await Task.Run(()=>Portable.Import(path,choice==DialogResult.Yes,Path.GetFileNameWithoutExtension(path),"Portable"));var next=Copy();next.Entries.Add(e);if(!Commit(next))MessageBox.Show(this,"Копия сохранена в "+Path.GetDirectoryName(e.Target)+", запись не добавлена.");}catch(Exception ex){Error(ex);}
+                try{var e=await Task.Run(()=>Portable.Import(path,choice==DialogResult.Yes,Path.GetFileNameWithoutExtension(path),"Portable"));var next=Copy();next.Entries.Add(e);if(!Commit(next))MessageBox.Show(this,"Копия сохранена в "+Path.GetDirectoryName(Layout.Resolve(Store.Root,e.Target))+", запись не добавлена.");}catch(Exception ex){Error(ex);}
             }
         }
         async Task RunOne(Entry e){try{await Task.Run(()=>Store.Launch(e));status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){Error(ex);}}
@@ -120,6 +128,8 @@ namespace OfficeTools {
             var controls=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};var ok=new Button{Text="Сохранить",AutoSize=true};var cancel=new Button{Text="Отмена",DialogResult=DialogResult.Cancel,AutoSize=true};controls.Controls.Add(ok);controls.Controls.Add(cancel);Row(grid,"",controls);CancelButton=cancel;
             ok.Click+=(s,e)=>{try{
                 var x=new Entry{Id=id,Name=name.Text.Trim(),Kind=(string)kind.SelectedItem,Target=target.Text.Trim(),Category=category.Text.Trim(),Args=args.Lines.Where(a=>a.Length>0).ToArray(),WorkingDirectory=work.Text.Trim(),Runtime=(string)runtime.SelectedItem,Profile=profile.Checked};
+                if(x.Kind!="web")x.Target=Layout.Encode(Store.Root,x.Target);
+                if(!String.IsNullOrWhiteSpace(x.WorkingDirectory))x.WorkingDirectory=Layout.Encode(Store.Root,x.WorkingDirectory);
                 if(x.Kind=="portable"&&(old==null||old.Kind!="portable"))throw new InvalidOperationException("Используйте команду «Импорт portable».");
                 Store.Validate(x);if(x.Kind=="shortcut"&&x.Profile)throw new InvalidOperationException("Ярлыки LNK не поддерживаются в автоматическом профиле.");
                 Result=x;DialogResult=DialogResult.OK;Close();
