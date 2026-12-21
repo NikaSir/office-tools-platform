@@ -13,6 +13,31 @@ namespace OfficeTools {
                 using(var ico=new Icon(s,size,size))return (Icon)ico.Clone();
             }
         }
+        // Decode PNG pixels directly. WinForms ImageList may retain an Icon until its handle exists;
+        // direct owned bitmaps avoid both deferred Icon access and GDI's ICO alpha conversion.
+        internal static Bitmap Artwork(string key,int size) {
+            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
+                if(stream==null)throw new InvalidOperationException("Missing icon: "+key);
+                using(var reader=new BinaryReader(stream)) {
+                    reader.ReadUInt16();reader.ReadUInt16();int count=reader.ReadUInt16(),chosen=0,offset=0,length=0;
+                    for(int i=0;i<count;i++){
+                        int w=reader.ReadByte();if(w==0)w=256;reader.ReadBytes(7);
+                        int len=reader.ReadInt32(),at=reader.ReadInt32();
+                        if(chosen==0||(chosen<size&&w>chosen)||(chosen>=size&&w>=size&&w<chosen)){chosen=w;offset=at;length=len;}
+                    }
+                    stream.Position=offset;
+                    using(var data=new MemoryStream(reader.ReadBytes(length)))using(var image=new Bitmap(data)) {
+                        var bitmap=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        using(var graphics=Graphics.FromImage(bitmap)){graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;graphics.DrawImage(image,0,0,size,size);}
+                        return bitmap;
+                    }
+                }
+            }
+        }
+        internal static void CardStyle(Button b) {
+            b.FlatStyle=SystemInformation.HighContrast?FlatStyle.System:FlatStyle.Flat;
+            if(!SystemInformation.HighContrast){b.UseVisualStyleBackColor=false;b.BackColor=Color.White;b.ForeColor=Ink;b.FlatAppearance.BorderColor=Color.FromArgb(209,213,219);b.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,249,230);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(255,242,200);}
+        }
         internal static void FormStyle(Form form) {
             form.Font=new Font("Segoe UI",10F,FontStyle.Regular,GraphicsUnit.Point);
             if(!SystemInformation.HighContrast) {form.BackColor=Canvas;form.ForeColor=Ink;}
@@ -33,8 +58,8 @@ namespace OfficeTools {
         internal static FlowLayoutPanel Heading(string title,Icon icon) {
             var p=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=false,Padding=new Padding(10,8,10,8),Margin=new Padding(0,0,0,8)};
             p.BackColor=SystemInformation.HighContrast?SystemColors.Control:Header;
-            var pic=new PictureBox{Width=28,Height=28,SizeMode=PictureBoxSizeMode.Zoom,Image=icon.ToBitmap(),Margin=new Padding(0,0,10,0)};
-            pic.Disposed+=(s,e)=>pic.Image.Dispose();p.Controls.Add(pic);
+            var pic=new PictureBox{Width=28,Height=28,SizeMode=PictureBoxSizeMode.Zoom,Image=Artwork("launcher",32),Margin=new Padding(0,0,10,0)};
+            var bitmap=pic.Image;pic.Disposed+=(s,e)=>bitmap.Dispose();p.Controls.Add(pic);
             p.Controls.Add(new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",13F),Margin=new Padding(0,2,0,0),ForeColor=SystemInformation.HighContrast?SystemColors.ControlText:Ink});
             return p;
         }

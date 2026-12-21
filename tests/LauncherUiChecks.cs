@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+namespace OfficeTools {
+    static class LauncherUiChecks {
+        static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+        static Control[] Walk(Control c){return new[]{c}.Concat(c.Controls.Cast<Control>().SelectMany(Walk)).ToArray();}
+        static T Find<T>(Control c,string name) where T:Control{return (T)c.Controls.Find(name,true).Single();}
+        static Entry Item(string id,string name,string path,string category){return new Entry{Id=id,Name=name,Target=path,Category=category,Kind="external-exe"};}
+        static void Pump(){Application.DoEvents();}
+        static void Cards(FlowLayoutPanel panel,int count){
+            var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
+            foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(bmp.GetPixel(bmp.Width/2,bmp.Height/2).A>0,"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
+        }
+        [STAThread] static int Main(string[] args){
+            try{
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+                Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                var catalog=new Catalog{Entries=new List<Entry>{
+                    Item("1","Office Agenda","./Apps/Office Agenda/OfficeAgenda.exe","Office Tools"),
+                    Item("2","Office Mail Ticker","./Apps/Office Mail Ticker/OfficeMailTicker.exe","Office Tools"),
+                    Item("3","Office Link","./Apps/Office Link/OfficeLink.exe","Office Tools"),
+                    Item("4","Заметки","C:/Windows/notepad.exe","Внешние")}};
+                using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
+                using(var form=new Launcher(signal,false,catalog)){
+                    form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();
+                    var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
+                    Cards(cards,4);Check(cards.Visible&&!list.Visible,"Default view is not cards");
+                    search.Text="Agenda";Pump();Cards(cards,1);
+                    search.Text="nothing matches";Pump();Cards(cards,0);Check(cards.Controls.OfType<Label>().Any(),"Missing empty state");
+                    search.Clear();Pump();Cards(cards,4);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Office Tools").PerformClick();Pump();Cards(cards,3);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Внешние").PerformClick();Pump();Cards(cards,1);
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,4);
+                    toggle.PerformClick();Pump();Check(list.Visible&&!cards.Visible&&list.Items.Count==4,"Table view broken");
+                    toggle.PerformClick();Pump();Cards(cards,4);
+                    form.Size=new Size(650,430);Pump();Cards(cards,4);
+                    form.Size=new Size(880,620);Pump();Cards(cards,4);
+                    var artwork=Find<PictureBox>(form,"LauncherArtwork");
+                    using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
+                    using(var screenshot=new Bitmap(form.Width,form.Height)){
+                        form.DrawToBitmap(screenshot,new Rectangle(0,0,screenshot.Width,screenshot.Height));screenshot.Save(args[0],System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    form.Close();
+                }
+                Console.WriteLine("Real WinForms window: cards, owned artwork, search, filters, table and resizing passed.");return 0;
+            }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+        }
+    }
+}

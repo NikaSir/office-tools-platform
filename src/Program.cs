@@ -27,69 +27,103 @@ namespace OfficeTools {
     }
     sealed class Launcher:Form {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
-        readonly ComboBox categories=new ComboBox(); readonly Label status=new Label();
+        readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
-        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning;
+        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode;
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
-        ImageList appIcons, largeIcons;
-        Button launchButton;
-        public Launcher(EventWaitHandle reveal,bool minimized) {
+        readonly ContextMenuStrip cardMenu=new ContextMenuStrip(), actionsMenu=new ContextMenuStrip();
+        readonly List<Button> filters=new List<Button>();
+        Button viewButton;
+        string filter="Все", selectedId;
+        int page=0;
+        const int PageSize=60;
+        readonly Button prevPage=new Button{Text="‹",AutoSize=true,AccessibleName="Предыдущая страница"}, nextPage=new Button{Text="›",AutoSize=true,AccessibleName="Следующая страница"};
+        readonly Label pageLabel=new Label{AutoSize=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(8,10,8,0)};
+        public Launcher(EventWaitHandle reveal,bool minimized,Catalog demo=null) {
             this.reveal=reveal;this.minimized=minimized;
-            Text="Office Launcher"; Icon=brandIcon; Size=new Size(960,590); MinimumSize=new Size(650,430); AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen; Brand.FormStyle(this);
-            try {catalog=Store.Load(file);
+            Text="Office Tools Launcher"; Icon=brandIcon; Size=new Size(880,620); MinimumSize=new Size(650,430); AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen; Brand.FormStyle(this);
+            try {catalog=demo??Store.Load(file);
                 string legacy=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OfficeTools","Catalog","catalog.json");
-                if(!File.Exists(file)&&File.Exists(legacy))MessageBox.Show("Найден старый каталог beta001. Он сохранён без изменений; перенос выполняется отдельно.","Office Launcher");} catch(Exception ex) {
-                MessageBox.Show("Каталог не загружен. Исходный файл сохранён. "+ex.Message,"Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Error);
-                throw;
+                if(demo==null&&!File.Exists(file)&&File.Exists(legacy))MessageBox.Show("Найден старый каталог beta001. Он сохранён без изменений; перенос выполняется отдельно.","Office Launcher");} catch(Exception ex) {
+                MessageBox.Show("Каталог не загружен. Исходный файл сохранён. "+ex.Message,"Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Error);throw;
             }
-            var root=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(16)};
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent,100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.Controls.Add(Brand.Heading("Office Launcher",brandIcon),0,0);
-            var filters=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
-            filters.Controls.Add(new Label {Text="Поиск",AutoSize=true,Margin=new Padding(3,8,3,3)}); search.Width=220;search.AccessibleName="Поиск приложений";categories.AccessibleName="Категория"; filters.Controls.Add(search);
-            filters.Controls.Add(new Label{Text="Категория",AutoSize=true,Margin=new Padding(10,8,3,3)}); categories.Width=160;categories.DropDownStyle=ComboBoxStyle.DropDownList;filters.Controls.Add(categories); var view=new Button{Text="Таблица",AutoSize=true,AccessibleName="Переключить вид каталога"};
-            view.Click+=(s,e)=>{var selected=Selected();list.View=list.View==View.Details?View.LargeIcon:View.Details;view.Text=list.View==View.Details?"Значки":"Таблица";if(selected!=null)foreach(ListViewItem item in list.Items)if(((Entry)item.Tag).Id==selected.Id){item.Selected=true;item.Focused=true;item.EnsureVisible();break;}};filters.Controls.Add(view);root.Controls.Add(filters,0,1);
-            var actions=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
-            AddButton(actions,"Компоненты",Components); AddButton(actions,"Добавить",()=>Add(null)); AddButton(actions,"Импорт portable",Import); AddButton(actions,"Изменить",Edit); AddButton(actions,"Удалить запись",Remove); launchButton=AddButton(actions,"Запустить",()=>LaunchSelected()); AddButton(actions,"Профиль",ProfileSettings); AddButton(actions,"Запуск профиля",()=>RunProfile()); root.Controls.Add(actions,0,2);
-            list.Dock=DockStyle.Fill; list.View=View.LargeIcon; list.AutoArrange=true;list.ShowItemToolTips=true;list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.AllowDrop=true;
+            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(24)};
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var header=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,16)};
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var artwork=new PictureBox{Name="LauncherArtwork",Size=new Size(52,52),SizeMode=PictureBoxSizeMode.Zoom,Image=Brand.Artwork("launcher",64),Margin=new Padding(0,0,12,0)};
+            var headerBitmap=artwork.Image;artwork.Disposed+=(sender,args)=>headerBitmap.Dispose();header.Controls.Add(artwork,0,0);
+            var heading=new Label{Text="Office Tools Launcher",Font=new Font("Segoe UI Semibold",18F),AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,9,0,0)};
+            header.Controls.Add(heading,1,0);
+            var commands=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0,8,0,0),Anchor=AnchorStyles.Right|AnchorStyles.Top};
+            var add=AddButton(commands,"+ Добавить",()=>Add(null));var more=AddButton(commands,"⋯",()=>{});more.AccessibleName="Дополнительные команды";more.Click+=(sender,args)=>actionsMenu.Show(more,new Point(0,more.Height));header.Controls.Add(commands,2,0);
+            root.Controls.Add(header,0,0);
+            var searchRow=new TableLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,12)};
+            searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            searchRow.Controls.Add(new Label{Text="Поиск",AutoSize=true,Margin=new Padding(0,6,12,0)},0,0);
+            search.Name="ApplicationSearch";search.Dock=DockStyle.Fill;search.AccessibleName="Поиск приложений";search.Margin=new Padding(0,2,0,2);searchRow.Controls.Add(search,1,0);root.Controls.Add(searchRow,0,1);
+            var tabs=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=new Padding(0,0,0,12)};
+            foreach(string label in new[]{"Все","Office Tools","Внешние"}){var key=label;var tab=AddButton(tabs,key,()=>{filter=key;page=0;StyleTabs();RefreshItems();});tab.Tag=key;filters.Add(tab);}
+            viewButton=AddButton(tabs,"Таблица",()=>SwitchView());viewButton.Name="ViewToggle";root.Controls.Add(tabs,0,2);
+            var content=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)};
+            cards.Name="ApplicationCards";cards.Dock=DockStyle.Fill;cards.AutoScroll=true;cards.WrapContents=true;cards.FlowDirection=FlowDirection.LeftToRight;cards.Padding=new Padding(0);cards.Margin=new Padding(0);cards.AllowDrop=true;
+            list.Name="ApplicationTable";list.Dock=DockStyle.Fill;list.View=View.Details;list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.AllowDrop=true;
             list.Columns.Add("Приложение",210);list.Columns.Add("Категория",120);list.Columns.Add("Тип",100);list.Columns.Add("Состояние",245);list.Columns.Add("Профиль",75);
-            list.DoubleClick+=(s,e)=>LaunchSelected();list.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter) {LaunchSelected();e.Handled=true;}};
-            list.DragEnter+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect=DragDropEffects.Copy;};
-            list.DragDrop+=(s,e)=>{var paths=(string[])e.Data.GetData(DataFormats.FileDrop);foreach(var p in paths.Take(20)) Add(p);}; root.Controls.Add(list,0,3);
-            status.AutoSize=true;status.Padding=new Padding(0,6,0,0);root.Controls.Add(status,0,4);Controls.Add(root);
-            Brand.Apply(this);Brand.ButtonStyle(launchButton,true);
-            CreateImages(); DpiChanged+=(s,e)=>{CreateImages();RefreshItems();};
-            search.TextChanged+=(s,e)=>RefreshItems();categories.SelectedIndexChanged+=(s,e)=>RefreshItems();
-            tray.Icon=trayIcon;tray.Text="Office Launcher";tray.Visible=true;
-            var menu=new ContextMenuStrip();menu.Items.Add("Открыть Launcher",null,(s,e)=>Reveal());menu.Items.Add("Запустить профиль",null,(s,e)=>RunProfile());menu.Items.Add("Выход",null,(s,e)=>{exit=true;Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Reveal();
-            signal.Interval=500;signal.Tick+=(s,e)=>{if(reveal.WaitOne(0)) Reveal();};signal.Start();
-            FormClosing+=(s,e)=>{if(!exit&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
-            Shown+=(s,e)=>{if(minimized)Hide(); if(minimized&&catalog.StartProfile)RunProfile();};
-            ReloadCategories(); RefreshItems();
-        }
-        Button AddButton(FlowLayoutPanel p,string name,Action action) {var b=new Button{Text=name,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink};b.Click+=(s,e)=>action();p.Controls.Add(b);return b;}
-        void CreateImages(){
-            var next=MakeImages(24);var big=MakeImages(56);
-            var previous=appIcons;var oldBig=largeIcons;appIcons=next;largeIcons=big;list.SmallImageList=next;list.LargeImageList=big;if(previous!=null)previous.Dispose();if(oldBig!=null)oldBig.Dispose();
-        }
-        ImageList MakeImages(int logical){
-            var size=Math.Max(16,Math.Min(192,(int)Math.Round(logical*DeviceDpi/96.0)));var images=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(size,size)};
-            foreach(var key in new[]{"launcher","agenda","ticker","link","folder","web","file","app"})using(var ico=Brand.Load(key,size))images.Images.Add(key,ico);
-            return images;
-        }
-        void Reveal(){Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
-        Entry Selected(){return list.SelectedItems.Count==0?null:(Entry)list.SelectedItems[0].Tag;}
-        void ReloadCategories(){string old=categories.SelectedItem as string;categories.Items.Clear();categories.Items.Add("Все");foreach(var cat in catalog.Entries.Select(e=>e.Category).Distinct().OrderBy(x=>x))categories.Items.Add(cat);categories.SelectedItem=categories.Items.Contains(old??"")?old:"Все";}
-        void RefreshItems(){
-            var current=Selected();list.BeginUpdate();list.Items.Clear();
-            foreach(var e in catalog.Entries.Where(x=>(categories.SelectedItem==null||categories.SelectedItem.ToString()=="Все"||x.Category==categories.SelectedItem.ToString())&&(x.Name+" "+x.Category+" "+x.Target).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0)){
-                string st;try{st=Store.Status(e);}catch{st="Неизвестно";}
-                var row=new ListViewItem(new[]{e.Name,e.Category,e.Kind,st,e.Profile?"Да":""}){Tag=e,ImageKey=Brand.Key(e),ToolTipText=e.Name+" • "+e.Category+" • "+st};list.Items.Add(row);if(current!=null&&e.Id==current.Id)row.Selected=true;
+            list.DoubleClick+=(sender,args)=>LaunchSelected();list.KeyDown+=(sender,args)=>{if(args.KeyCode==Keys.Enter){LaunchSelected();args.Handled=true;}};
+            list.SelectedIndexChanged+=(sender,args)=>{if(!refreshing&&list.SelectedItems.Count>0)selectedId=((Entry)list.SelectedItems[0].Tag).Id;};
+            foreach(Control drop in new Control[]{cards,list}){drop.DragEnter+=(sender,args)=>{if(args.Data.GetDataPresent(DataFormats.FileDrop))args.Effect=DragDropEffects.Copy;};drop.DragDrop+=(sender,args)=>{var paths=(string[])args.Data.GetData(DataFormats.FileDrop);foreach(var path in paths.Take(20))Add(path);};}
+            content.Controls.Add(list);content.Controls.Add(cards);list.Visible=false;cards.BringToFront();root.Controls.Add(content,0,3);
+            var foot=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=new Padding(0,12,0,0)};
+            status.AutoSize=true;status.Margin=new Padding(0,10,12,0);foot.Controls.Add(status);foot.Controls.Add(prevPage);foot.Controls.Add(pageLabel);foot.Controls.Add(nextPage);root.Controls.Add(foot,0,4);Controls.Add(root);
+            prevPage.Click+=(sender,args)=>{if(page>0){page--;RefreshItems();}};nextPage.Click+=(sender,args)=>{page++;RefreshItems();};
+            cardMenu.Items.Add("Запустить",null,(sender,args)=>LaunchSelected());cardMenu.Items.Add("Изменить",null,(sender,args)=>Edit());cardMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());
+            cardMenu.Opening+=(sender,args)=>{if(cardMenu.SourceControl is Button && cardMenu.SourceControl.Tag is Entry)selectedId=((Entry)cardMenu.SourceControl.Tag).Id;foreach(ToolStripItem item in cardMenu.Items)item.Enabled=Selected()!=null;};
+            list.ContextMenuStrip=cardMenu;
+            actionsMenu.Items.Add("Компоненты",null,(sender,args)=>Components());actionsMenu.Items.Add("Импорт portable",null,(sender,args)=>Import());actionsMenu.Items.Add("Изменить запись",null,(sender,args)=>Edit());actionsMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());actionsMenu.Items.Add("Профиль и автозапуск",null,(sender,args)=>ProfileSettings());actionsMenu.Items.Add("Запустить профиль",null,(sender,args)=>RunProfile());
+            actionsMenu.Opening+=(sender,args)=>{actionsMenu.Items[2].Enabled=Selected()!=null;actionsMenu.Items[3].Enabled=Selected()!=null;};
+            Brand.Apply(this);Brand.ButtonStyle(add,true);StyleTabs();
+            search.TextChanged+=(sender,args)=>{page=0;RefreshItems();};
+            DpiChanged+=(sender,args)=>RefreshItems();
+            if(demo==null){
+                tray.Icon=trayIcon;tray.Text="Office Launcher";tray.Visible=true;
+                var menu=new ContextMenuStrip();menu.Items.Add("Открыть Launcher",null,(sender,args)=>Reveal());menu.Items.Add("Запустить профиль",null,(sender,args)=>RunProfile());menu.Items.Add("Выход",null,(sender,args)=>{exit=true;Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=(sender,args)=>Reveal();
+                signal.Interval=500;signal.Tick+=(sender,args)=>{if(reveal.WaitOne(0))Reveal();};signal.Start();
+                FormClosing+=(sender,args)=>{if(!exit&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;Hide();}};
+                Shown+=(sender,args)=>{if(minimized)Hide();if(minimized&&catalog.StartProfile)RunProfile();};
             }
-            list.EndUpdate();var rt=RuntimeLocator.Current();status.Text=catalog.Entries.Count+" записей • "+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption);
+            RefreshItems();
         }
+        Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new Button{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
+        int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
+        void StyleTabs(){foreach(var tab in filters){Brand.ButtonStyle(tab,false);if(!SystemInformation.HighContrast&&String.Equals((string)tab.Tag,filter)){tab.BackColor=Color.FromArgb(255,242,200);tab.FlatAppearance.BorderColor=Color.FromArgb(245,196,67);}tab.AccessibleName=tab.Text+(String.Equals((string)tab.Tag,filter)?" (выбрано)":"");}}
+        void SwitchView(){tableMode=!tableMode;list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();viewButton.Text=tableMode?"Карточки":"Таблица";RefreshItems();}
+        void Reveal(){Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
+        Entry Selected(){return catalog.Entries.FirstOrDefault(e=>e.Id==selectedId);}
+        void ReloadCategories(){page=0;}
+        bool Matches(Entry e){bool own=String.Equals(e.Category,"Office Tools",StringComparison.OrdinalIgnoreCase);return (filter=="Все"||(filter=="Office Tools"&&own)||(filter=="Внешние"&&!own))&&(e.Name+" "+e.Category+" "+e.Target).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0;}
+        void ClearCards(){while(cards.Controls.Count>0){var c=cards.Controls[0];cards.Controls.Remove(c);c.Dispose();}}
+        Button CreateCard(Entry entry,string state){
+            var bitmap=Brand.Artwork(Brand.Key(entry),Px(50));var b=new Button{Name="AppCard",Tag=entry,Image=bitmap,Text=entry.Name+"\n"+entry.Category+"\n"+state,TextImageRelation=TextImageRelation.ImageAboveText,ImageAlign=ContentAlignment.MiddleCenter,TextAlign=ContentAlignment.MiddleCenter,Size=new Size(Px(150),Px(158)),Margin=new Padding(0,0,Px(12),Px(12)),Padding=new Padding(Px(6)),AutoEllipsis=true,AccessibleName=entry.Name+", "+state,ContextMenuStrip=cardMenu};
+            Brand.CardStyle(b);b.Disposed+=(sender,args)=>bitmap.Dispose();b.MouseDown+=(sender,args)=>selectedId=entry.Id;b.Enter+=(sender,args)=>selectedId=entry.Id;
+            b.Click+=(sender,args)=>{selectedId=entry.Id;LaunchSelected();};b.AllowDrop=true;b.DragEnter+=(sender,args)=>{if(args.Data.GetDataPresent(DataFormats.FileDrop))args.Effect=DragDropEffects.Copy;};b.DragDrop+=(sender,args)=>{var paths=(string[])args.Data.GetData(DataFormats.FileDrop);foreach(var path in paths.Take(20))Add(path);};return b;
+        }
+        void RefreshItems(){
+            if(refreshing)return;refreshing=true;list.BeginUpdate();cards.SuspendLayout();
+            try{
+                var visible=catalog.Entries.Where(Matches).ToArray();if(!visible.Any(e=>e.Id==selectedId))selectedId=null;
+                int pages=Math.Max(1,(visible.Length+PageSize-1)/PageSize);page=Math.Min(page,pages-1);
+                list.Items.Clear();ClearCards();
+                if(tableMode){foreach(var e in visible){string st=SafeStatus(e);var row=new ListViewItem(new[]{e.Name,e.Category,e.Kind,st,e.Profile?"Да":""}){Tag=e};list.Items.Add(row);if(e.Id==selectedId)row.Selected=true;}}
+                else if(visible.Length==0){cards.Controls.Add(new Label{Text=catalog.Entries.Count==0?"Пока нет приложений. Нажмите «Добавить».":"По заданным условиям ничего не найдено.",AutoSize=true,Padding=new Padding(Px(8))});}
+                else foreach(var e in visible.Skip(page*PageSize).Take(PageSize))cards.Controls.Add(CreateCard(e,SafeStatus(e)));
+                var rt=RuntimeLocator.Current();status.Text=visible.Length+" из "+catalog.Entries.Count+" приложений • "+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption);
+                prevPage.Visible=nextPage.Visible=pageLabel.Visible=!tableMode&&pages>1;prevPage.Enabled=page>0;nextPage.Enabled=page+1<pages;pageLabel.Text=(page+1)+" / "+pages;
+            }finally{cards.ResumeLayout(true);list.EndUpdate();refreshing=false;}
+        }
+        string SafeStatus(Entry e){try{return Store.Status(e);}catch{return "Неизвестно";}}
         void Components(){
             var rt=RuntimeLocator.Current();
             MessageBox.Show(this,"Каталог: "+OfficeTools.Layout.Root+Environment.NewLine+(rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption+Environment.NewLine+rt.Root)+Environment.NewLine+".NET Framework используется Launcher независимо. Развёртывание Runtime — отдельный пакет.","Компоненты",MessageBoxButtons.OK,MessageBoxIcon.Information);
@@ -125,7 +159,7 @@ namespace OfficeTools {
                 if(Commit(next)){try{Store.SetStartup(startup.Checked,Application.ExecutablePath);}catch(Exception ex){Error(ex);}}
             }
         }
-        protected override void Dispose(bool disposing){if(disposing){signal.Stop();signal.Dispose();tray.Visible=false;tray.Dispose();list.SmallImageList=null;list.LargeImageList=null;if(appIcons!=null)appIcons.Dispose();if(largeIcons!=null)largeIcons.Dispose();brandIcon.Dispose();trayIcon.Dispose();}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;var menu=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tray.Dispose();if(menu!=null)menu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
     }
     sealed class EntryDialog:Form {
         readonly TextBox name=new TextBox(),target=new TextBox(),category=new TextBox(),args=new TextBox(),work=new TextBox();
@@ -155,7 +189,7 @@ namespace OfficeTools {
                 Result=x;DialogResult=DialogResult.OK;Close();
             }catch(Exception ex){MessageBox.Show(this,ex.Message,"Проверка записи",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};AcceptButton=ok;Brand.Apply(this);Brand.ButtonStyle(ok,true);
         }
-        protected override void Dispose(bool disposing){if(disposing)dialogIcon.Dispose();base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){base.Dispose(disposing);if(disposing)dialogIcon.Dispose();}
         static void Row(TableLayoutPanel grid,string label,Control c){int r=grid.RowCount++;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new Padding(3,8,3,3)},0,r);c.Dock=DockStyle.Fill;grid.Controls.Add(c,1,r);}
     }
 }
