@@ -18,10 +18,11 @@ jobs:
       - name: Build and verify Windows x64 package
         shell: pwsh
         run: ./Build.ps1
-      - name: Upload beta trial archive
+      - name: Upload verified Launcher archive
+        if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release Office Launcher 0.1.0')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.0-beta011_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.0_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -29,7 +30,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-beta011-ui.png
+          path: build/Launcher-0.1.0-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -37,7 +38,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-beta011-profile.png
+          path: build/Launcher-0.1.0-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -45,7 +46,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-beta011-profile-small.png
+          path: build/Launcher-0.1.0-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -53,7 +54,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-beta011-entry.png
+          path: build/Launcher-0.1.0-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -61,7 +62,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-beta011-tray.png
+          path: build/Launcher-0.1.0-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -83,3 +84,57 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
+
+  # Only an explicitly titled stable merge into main may publish this version.
+  # The release job independently rebuilds and tests the exact merged commit.
+  publish-launcher-010:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release Office Launcher 0.1.0')
+    needs: build
+    permissions:
+      contents: write
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and verify merged source
+        shell: pwsh
+        run: ./Build.ps1
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $zip = 'build/OfficeLauncher_0.1.0_win-x64_portable.zip'
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $zip -Leaf)" | Set-Content -Encoding ascii 'build/OfficeLauncher_0.1.0_SHA256SUMS.txt'
+          Get-Content 'build/OfficeLauncher_0.1.0_SHA256SUMS.txt'
+      - name: Upload final release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: build/OfficeLauncher_0.1.0_win-x64_portable.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish stable GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_PROMPT_DISABLED: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'office-launcher-v0.1.0'
+          Get-Command gh -ErrorAction Stop | Out-Null
+          gh release create $tag 'build/OfficeLauncher_0.1.0_win-x64_portable.zip' 'build/OfficeLauncher_0.1.0_SHA256SUMS.txt' --target "$env:GITHUB_SHA" --title 'Office Launcher 0.1.0' --notes-file RELEASE_NOTES.md --latest
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed.' }
+          $raw = gh release view $tag --json tagName,isDraft,isPrerelease,url,assets
+          if ($LASTEXITCODE -ne 0) { throw 'Release verification failed.' }
+          $release = $raw | ConvertFrom-Json
+          if ($release.isDraft -or $release.isPrerelease -or $release.tagName -ne $tag) { throw 'Unexpected release state.' }
+          foreach ($file in 'OfficeLauncher_0.1.0_win-x64_portable.zip','OfficeLauncher_0.1.0_SHA256SUMS.txt') {
+            $asset = @($release.assets | Where-Object name -eq $file)
+            if ($asset.Count -ne 1 -or $asset[0].size -ne (Get-Item "build/$file").Length) { throw "Release asset mismatch: $file" }
+          }
+          $ref = gh api "repos/$env:GH_REPO/git/ref/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $ref.object.sha -ne $env:GITHUB_SHA) { throw 'Release tag target mismatch.' }
+          $raw

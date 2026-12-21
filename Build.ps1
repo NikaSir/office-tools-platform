@@ -22,15 +22,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Brand checks failed.' }
 & $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /main:OfficeTools.LauncherUiChecks /out:build/LauncherUiChecks.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/NikaSPalette.cs src/NikaSSettingsControls.cs src/NikaSWindow.cs src/DialogPlacement.cs src/LauncherCards.cs src/LauncherDialogs.cs src/AppDiscovery.cs src/OfficeDiscovery.cs src/ProfilePresets.cs tests/LauncherUiChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Launcher UI test compilation failed.' }
 Copy-Item src/OfficeLauncher.exe.config build/LauncherUiChecks.exe.config
-& build/LauncherUiChecks.exe (Join-Path $PWD 'build/Launcher-beta011-ui.png')
+& build/LauncherUiChecks.exe (Join-Path $PWD 'build/Launcher-0.1.0-ui.png')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher UI checks failed.' }
-Copy-Item src/OfficeLauncher.exe.config,LICENSE,README.md dist/
-$zip='build/OfficeLauncher_0.1.0-beta011_win-x64_portable.zip'
+$versionInfo=(Get-Item dist/OfficeLauncher.exe).VersionInfo
+if($versionInfo.ProductVersion -ne '0.1.0' -or $versionInfo.FileVersion -ne '0.1.0.12'){throw 'Release version metadata mismatch.'}
+Copy-Item src/OfficeLauncher.exe.config,LICENSE,README.md,RELEASE_NOTES.md dist/
+$zip='build/OfficeLauncher_0.1.0_win-x64_portable.zip'
 Compress-Archive -Path 'dist/*' -DestinationPath $zip -Force
 $expanded='build/verified'
 if(Test-Path $expanded){Remove-Item $expanded -Recurse -Force}
 Expand-Archive $zip $expanded
-foreach($file in 'OfficeLauncher.exe','OfficeLauncher.exe.config','LICENSE','README.md'){
+foreach($file in 'OfficeLauncher.exe','OfficeLauncher.exe.config','LICENSE','README.md','RELEASE_NOTES.md'){
  if((Get-FileHash "dist/$file").Hash -ne (Get-FileHash "$expanded/$file").Hash){throw "Mismatch: $file"}
 }
 if((Get-Item $zip).Length -gt 2000000){throw 'ZIP exceeds target budget.'}
