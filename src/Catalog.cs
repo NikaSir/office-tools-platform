@@ -174,8 +174,16 @@ namespace OfficeTools {
         // A failed catalog write must not leave the Windows startup setting changed.
         public static void SaveProfiles(string path,Catalog data,bool enabled,string exe){
             ValidateCatalog(data);
-            using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
-                const string value="OfficeLauncher";
+            const string subkey=@"Software\Microsoft\Windows\CurrentVersion\Run",value="OfficeLauncher";
+            string desired=enabled?Quote(exe)+" --minimized":null;
+            // Editing profiles when autostart is unchanged must not require registry write permission.
+            using(var readable=Registry.CurrentUser.OpenSubKey(subkey)){
+                var actual=readable?.GetValue(value,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if((actual==null&&desired==null)||(actual is string&&String.Equals((string)actual,desired,StringComparison.Ordinal))){
+                    Save(path,data);return;
+                }
+            }
+            using(var key=Registry.CurrentUser.CreateSubKey(subkey)){
                 object previous=key.GetValue(value,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
                 var kind=previous==null?RegistryValueKind.String:key.GetValueKind(value);
                 if(enabled)key.SetValue(value,Quote(exe)+" --minimized",RegistryValueKind.String);else key.DeleteValue(value,false);

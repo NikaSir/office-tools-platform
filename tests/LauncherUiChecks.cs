@@ -61,6 +61,7 @@ namespace OfficeTools {
             Check(InBody(auto).Bottom<=InBody(status).Top&&InBody(members).Bottom<InBody(auto).Top,"Profile controls overlap");
             Check(members.Height>=70&&viewport.Bottom<=footer.Top,"Profile list or footer overlaps");
             Check(footer.Bottom<=profile.ClientSize.Height,"Footer clipped");
+            Check(Screen.FromControl(profile).WorkingArea.Contains(profile.Bounds),"Profile window overlaps taskbar or monitor boundary");
         }
         [STAThread] static int Main(string[] args){
             try{
@@ -114,8 +115,8 @@ namespace OfficeTools {
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
-                        profile.Size=profile.MinimumSize;Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile-small.png");
-                        profile.Size=new Size(760,690);Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
+                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile-small.png");
+                        profile.Size=new Size(760,690);profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
                         Check(profile.Result.AutoStartProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
                         profile.Close();
                     }

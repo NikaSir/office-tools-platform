@@ -99,7 +99,7 @@ namespace OfficeTools {
                     if(body.Height!=height)body.Height=height;
                 }finally{sizing=false;}
             }
-            viewport.SizeChanged+=(s,e)=>FitBody();body.Layout+=(s,e)=>FitBody();Shown+=(s,e)=>FitBody();DpiChanged+=(s,e)=>BeginInvoke((Action)FitBody);
+            viewport.SizeChanged+=(s,e)=>FitBody();body.Layout+=(s,e)=>FitBody();Shown+=(s,e)=>{FitWorkArea();FitBody();};DpiChanged+=(s,e)=>BeginInvoke((Action)(()=>{FitWorkArea();FitBody();}));
             Brand.Apply(this);Brand.ButtonStyle(ok,true);
             // Rebuilding choices must never overwrite the selected startup id.
             selector.SelectedIndexChanged+=(s,e)=>{if(!updating)SelectProfile(selector.SelectedItem as LaunchProfile);};
@@ -117,6 +117,14 @@ namespace OfficeTools {
             RebuildProfiles(draft.AutoStartProfileId??draft.Profiles.FirstOrDefault()?.Id);
             InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
             if(remember)RememberPlacement("profiles-window.txt");
+        }
+        internal void FitWorkArea(){
+            var area=Screen.FromControl(this).WorkingArea;
+            if(area.IsEmpty)return;
+            MinimumSize=new Size(Math.Min((int)Math.Round(600*DeviceDpi/96f),area.Width),Math.Min((int)Math.Round(620*DeviceDpi/96f),area.Height));
+            int width=Math.Min(Width,area.Width),height=Math.Min(Height,area.Height);
+            int x=Math.Max(area.Left,Math.Min(Left,area.Right-width)),y=Math.Max(area.Top,Math.Min(Top,area.Bottom-height));
+            var bounds=new Rectangle(x,y,width,height);if(Bounds!=bounds)Bounds=bounds;
         }
         void RebuildProfiles(string id){
             updating=true;selector.Items.Clear();foreach(var p in draft.Profiles)selector.Items.Add(p);
@@ -145,7 +153,7 @@ namespace OfficeTools {
         void UpdateStartupStatus(){
             autoSelector.Enabled=startup.Checked;
             var p=draft.Profiles.FirstOrDefault(x=>x.Id==draft.AutoStartProfileId);
-            startupStatus.Text=!startup.Checked?"Автозапуск выключен. Выбранный профиль сохранится.":p==null?"При входе откроется только Launcher.":"При входе будет запущено приложений: "+p.EntryIds.Count;
+            startupStatus.Text=!startup.Checked?"Автозапуск выключен. Выбранный профиль сохранится.":p==null?"При входе запустится только Launcher (в трее).":"При входе будет запущено приложений: "+p.EntryIds.Count;
         }
         void RebuildAuto(){
             updating=true;autoSelector.Items.Clear();autoSelector.Items.Add(new Choice{Name="Не запускать профиль"});
