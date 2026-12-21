@@ -5,6 +5,9 @@ on:
       - 'modules/explorer-outlook/**'
       - '.github/workflows/explorer-outlook.yml'
   workflow_dispatch:
+concurrency:
+  group: explorer-outlook-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
