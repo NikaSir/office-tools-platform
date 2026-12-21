@@ -21,20 +21,22 @@ jobs:
       - name: Upload beta trial archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.0-beta002_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.0-beta003_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
 
       - name: Set up .NET SDK for runtime probe only
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.404'
       - name: Build and verify independent Runtime package
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: ./runtime/Build-Runtime.ps1
       - name: Upload independent Runtime archive
-        if: ${{ !github.event.repository.private }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: build/OfficeToolsRuntime_0.1.0-beta001_win-x64_portable.zip

@@ -7,15 +7,20 @@ $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
 $refs = "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 if (!(Test-Path $csc) -or !(Test-Path "$refs\mscorlib.dll")) { throw 'C# compiler and .NET Framework 4.8 reference assemblies required.' }
 $references = @('mscorlib','System','System.Core','System.Windows.Forms','System.Drawing','System.Runtime.Serialization','System.Xml') | ForEach-Object { "/reference:$refs\$_.dll" }
+$resources = Get-ChildItem src/icons/*.ico | ForEach-Object { "/resource:$($_.FullName),OfficeTools.Icons.$($_.Name)" }
 New-Item -ItemType Directory -Force build,dist | Out-Null
-& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:winexe /platform:x64 /optimize+ /utf8output /deterministic+ /win32manifest:src/app.manifest /out:dist/OfficeLauncher.exe @references src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/AssemblyInfo.cs
+& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:winexe /platform:x64 /optimize+ /utf8output /deterministic+ /win32manifest:src/app.manifest /win32icon:src/icons/launcher.ico /out:dist/OfficeLauncher.exe @references @resources src/Catalog.cs src/Runtime.cs src/Portable.cs src/Program.cs src/Brand.cs src/AssemblyInfo.cs
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
 & $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/CatalogChecks.exe @references src/Catalog.cs src/Runtime.cs tests/CatalogChecks.cs
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 & build/CatalogChecks.exe
 if ($LASTEXITCODE -ne 0) { throw 'Catalog tests failed.' }
+& $csc /nologo /nostdlib+ /noconfig /langversion:7.3 /codepage:65001 /target:exe /platform:x64 /out:build/BrandChecks.exe @references @resources src/Catalog.cs src/Runtime.cs src/Brand.cs tests/BrandChecks.cs
+if ($LASTEXITCODE -ne 0) { throw 'Brand checks compilation failed.' }
+& build/BrandChecks.exe (Resolve-Path dist/OfficeLauncher.exe).Path
+if ($LASTEXITCODE -ne 0) { throw 'Brand checks failed.' }
 Copy-Item src/OfficeLauncher.exe.config,LICENSE,README.md dist/
-$zip='build/OfficeLauncher_0.1.0-beta002_win-x64_portable.zip'
+$zip='build/OfficeLauncher_0.1.0-beta003_win-x64_portable.zip'
 Compress-Archive -Path 'dist/*' -DestinationPath $zip -Force
 $expanded='build/verified'
 if(Test-Path $expanded){Remove-Item $expanded -Recurse -Force}
