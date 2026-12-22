@@ -17,6 +17,10 @@ namespace OfficeTools {
             if(state==value)return;state=value;Text=title+"\n"+category+"\n"+state;
             AccessibleName=title+", "+category+", "+state;Invalidate();
         }
+        protected override void Dispose(bool disposing){
+            if(disposing){var owned=Image;Image=null;owned?.Dispose();}
+            base.Dispose(disposing);
+        }
         protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;Invalidate();}
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=false;Invalidate();}
         protected override void OnPaint(PaintEventArgs e){

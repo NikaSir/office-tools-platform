@@ -165,22 +165,29 @@ namespace OfficeTools {
             QueueAll();RefreshItems();RefreshRuntime();DiscoverAsync();
         }
         void RefreshCatalog(){QueueAll();if(Visible)RefreshItems();StartProbes();RefreshRuntime();DiscoverAsync();}
-        async void DiscoverAsync(){
-            if(isDemo||profileEditing||importing||discovering||disposed)return;
+        void DiscoverAsync(){
+            if(isDemo||profileEditing||importing||discovering||disposed||!IsHandleCreated)return;
             discovering=true;var origin=catalog;var snapshot=origin.Copy();
-            try{
-                var next=await Task.Run(()=>{
+            Task.Run(()=>{
+                Catalog next=null;string error=null;
+                try{
                     var added=AppDiscovery.FindNew(Store.Root,snapshot.Entries);
                     added.AddRange(OfficeDiscovery.FindNew(Store.Root,snapshot.Entries.Concat(added)));
                     snapshot.Entries.AddRange(added);
                     bool presetsChanged=ProfilePresets.Ensure(Store.Root,snapshot);
-                    return added.Count==0&&!presetsChanged?null:snapshot;
+                    if(added.Count!=0||presetsChanged)next=snapshot;
+                }catch(Exception ex){error=ex.Message;}
+                PostUi(()=>{
+                    try{
+                        if(disposed||IsDisposed)return;
+                        if(error!=null){status.Text="Не удалось обновить каталог: "+error;return;}
+                        if(profileEditing||importing||!ReferenceEquals(origin,catalog)||next==null)return;
+                        Store.Save(file,next);catalog=next;QueueAll();
+                        if(Visible)RefreshItems();else RebuildProfileMenus();
+                    }catch(Exception ex){if(!disposed)status.Text="Не удалось обновить каталог: "+ex.Message;}
+                    finally{discovering=false;if(!disposed)StartProbes();}
                 });
-                if(disposed||profileEditing||importing||!ReferenceEquals(origin,catalog)||next==null)return;
-                Store.Save(file,next);catalog=next;QueueAll();
-                if(Visible)RefreshItems();else RebuildProfileMenus();
-            }catch(Exception ex){if(!disposed)status.Text="Не удалось обновить каталог: "+ex.Message;}
-            finally{discovering=false;if(!disposed)StartProbes();}
+            });
         }
         void RequestExit(){
             if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){
@@ -201,39 +208,48 @@ namespace OfficeTools {
         AppProbe Cached(Entry e){AppProbe p;return cache.TryGetValue(e.Id,out p)&&p.Key==Fingerprint(e)?p:null;}
         string CachedStatus(Entry e)=>Cached(e)?.State??"Проверяется…";
         Bitmap CachedArtwork(Entry e){var p=Cached(e);int size=Px(50);return p!=null&&p.Image!=null&&p.Size==size?new Bitmap(p.Image):Brand.Artwork(Brand.Key(e),size);}
-        async void StartProbes(){
-            if(probeRunning||disposed||!IsHandleCreated)return;
-            probeRunning=true;
-            try{
-                while(!disposed){
-                    var e=catalog.Entries.FirstOrDefault(x=>pending.Contains(x.Id)&&Matches(x))??
-                        catalog.Entries.FirstOrDefault(x=>pending.Contains(x.Id));
-                    if(e==null)break;
-                    pending.Remove(e.Id);string key=Fingerprint(e);int size=Px(50);
-                    var result=await Task.Run(()=>{
-                        var p=new AppProbe{Key=key,Size=size};try{p.State=readStatus(e);}catch{p.State="Неизвестно";}
-                        try{p.Image=Brand.EntryArtwork(e,size);}catch(Exception){}
-                        return p;
-                    });
-                    if(disposed){result.Dispose();break;}
-                    var current=catalog.Entries.FirstOrDefault(x=>x.Id==e.Id);
-                    if(current==null||Fingerprint(current)!=key){result.Dispose();continue;}
-                    AppProbe previous;if(cache.TryGetValue(e.Id,out previous))previous.Dispose();
-                    cache[e.Id]=result;
-                    if(!Visible||!Matches(current))continue;
-                    foreach(var card in cards.Controls.OfType<LauncherCard>().Where(c=>((Entry)c.Tag).Id==e.Id)){
-                        card.SetState(result.State);var old=card.Image;card.Image=CachedArtwork(current);old?.Dispose();
-                    }
-                    foreach(ListViewItem row in list.Items)if(((Entry)row.Tag).Id==e.Id)row.SubItems[3].Text=result.State;
-                }
-            }finally{probeRunning=false;}
+        // Worker continuations never touch WinForms controls directly. The handle can disappear
+        // while a probe is running; discard the result instead of reviving a closed window.
+        bool PostUi(Action apply){
+            if(disposed||IsDisposed||!IsHandleCreated)return false;
+            try{BeginInvoke(apply);return true;}
+            catch(InvalidOperationException){return false;}
         }
-        async void RefreshRuntime(){
-            if(runtimeRunning||disposed||!IsHandleCreated)return;runtimeRunning=true;
+        void StartProbes(){
+            if(probeRunning||disposed||!IsHandleCreated)return;
+            var e=catalog.Entries.FirstOrDefault(x=>pending.Contains(x.Id)&&Matches(x))??
+                catalog.Entries.FirstOrDefault(x=>pending.Contains(x.Id));
+            if(e==null)return;
+            probeRunning=true;pending.Remove(e.Id);string key=Fingerprint(e);int size=Px(50);
+            Task.Run(()=>{
+                var result=new AppProbe{Key=key,Size=size};
+                try{result.State=readStatus(e);}catch{result.State="Неизвестно";}
+                try{result.Image=Brand.EntryArtwork(e,size);}catch(Exception){}
+                if(!PostUi(()=>FinishProbe(e.Id,key,result)))result.Dispose();
+            });
+        }
+        void FinishProbe(string id,string key,AppProbe result){
             try{
-                runtimeCaption=await Task.Run(()=>{try{var rt=RuntimeLocator.Current();return rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption;}catch{return "Runtime: состояние неизвестно";}});
-                if(!disposed&&Visible)UpdateFooter();
-            }finally{runtimeRunning=false;}
+                if(disposed||IsDisposed){result.Dispose();return;}
+                var current=catalog.Entries.FirstOrDefault(x=>x.Id==id);
+                if(current==null||Fingerprint(current)!=key){result.Dispose();return;}
+                AppProbe previous;if(cache.TryGetValue(id,out previous))previous.Dispose();
+                cache[id]=result;
+                if(!Visible||!Matches(current))return;
+                foreach(var card in cards.Controls.OfType<LauncherCard>().Where(c=>c.Tag is Entry tagged&&tagged.Id==id).ToArray()){
+                    card.SetState(result.State);var old=card.Image;card.Image=CachedArtwork(current);old?.Dispose();
+                }
+                foreach(ListViewItem row in list.Items)if(row.Tag is Entry tagged&&tagged.Id==id)row.SubItems[3].Text=result.State;
+            }finally{probeRunning=false;if(!disposed&&!IsDisposed)StartProbes();}
+        }
+        void RefreshRuntime(){
+            if(runtimeRunning||disposed||!IsHandleCreated)return;runtimeRunning=true;
+            Task.Run(()=>{
+                string caption;
+                try{var rt=RuntimeLocator.Current();caption=rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption;}
+                catch{caption="Runtime: состояние неизвестно";}
+                PostUi(()=>{runtimeRunning=false;if(disposed||IsDisposed)return;runtimeCaption=caption;if(Visible)UpdateFooter();});
+            });
         }
         void UpdateFooter(){status.Text=catalog.Entries.Count(Matches)+" из "+catalog.Entries.Count+" приложений • "+runtimeCaption+" • "+Brand.Version;}
         Entry Selected(){return catalog.Entries.FirstOrDefault(e=>e.Id==selectedId);}
@@ -242,7 +258,7 @@ namespace OfficeTools {
         void ClearCards(){while(cards.Controls.Count>0){var c=cards.Controls[0];cards.Controls.Remove(c);c.Dispose();}}
         Button CreateCard(Entry entry,string state){
             var bitmap=CachedArtwork(entry);var b=new LauncherCard(entry,state){Name="AppCard",Tag=entry,Image=bitmap,TextImageRelation=TextImageRelation.ImageAboveText,ImageAlign=ContentAlignment.MiddleCenter,TextAlign=ContentAlignment.MiddleCenter,Size=new Size(Px(158),Px(168)),Margin=new Padding(0,0,Px(12),Px(12)),Padding=new Padding(Px(6)),AutoEllipsis=true,AccessibleName=entry.Name+", "+state,ContextMenuStrip=cardMenu};
-            Brand.CardStyle(b);b.Disposed+=(sender,args)=>{var owned=b.Image;b.Image=null;owned?.Dispose();};b.MouseDown+=(sender,args)=>selectedId=entry.Id;b.Enter+=(sender,args)=>selectedId=entry.Id;
+            Brand.CardStyle(b);b.MouseDown+=(sender,args)=>selectedId=entry.Id;b.Enter+=(sender,args)=>selectedId=entry.Id;
             b.Click+=(sender,args)=>{selectedId=entry.Id;LaunchSelected();};b.AllowDrop=true;b.DragEnter+=(sender,args)=>{if(args.Data.GetDataPresent(DataFormats.FileDrop))args.Effect=DragDropEffects.Copy;};b.DragDrop+=(sender,args)=>{var paths=(string[])args.Data.GetData(DataFormats.FileDrop);foreach(var path in paths.Take(20))Add(path);};return b;
         }
         void RefreshItems(){
