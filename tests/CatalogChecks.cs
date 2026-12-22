@@ -91,7 +91,8 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
    tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
-   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('a',64))&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta001+"+new string('a',40))&&
