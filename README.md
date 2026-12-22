@@ -1,3 +1,5 @@
+> Office Launcher 0.1.1-beta016: восстановлена внешняя рамка таблицы расширений; остальной UI beta015 без изменений.
+
 > Office Launcher 0.1.1-beta015: совместимость с Ticker beta006.
 
 > Office Launcher 0.1.1-beta014: нижняя панель UI v1.0, шрифты Mail Ticker; поддержка Ticker beta005.

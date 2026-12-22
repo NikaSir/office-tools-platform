@@ -43,7 +43,7 @@ namespace OfficeTools {
             body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,90));body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
             body.Controls.Add(new Label{Text="Управление расширениями Office Tools",AutoSize=true,Font=new Font("Segoe UI",11F,FontStyle.Bold),Margin=new Padding(0,0,0,10)},0,0);
-            if(!SystemInformation.HighContrast)list.BorderStyle=BorderStyle.None;
+            if(!SystemInformation.HighContrast)list.BorderStyle=BorderStyle.FixedSingle;
             list.Columns.Add("Расширение",240);list.Columns.Add("Состояние",320);list.Columns.Add("Комплект",145);
             body.Controls.Add(list,0,1);body.Controls.Add(detail,0,2);
             var commands=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=Padding.Empty};
