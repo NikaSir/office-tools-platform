@@ -83,7 +83,7 @@ class CatalogChecks {
    info.State=ExtensionState.Current;Check(!info.Can(ExtensionAction.Update)&&info.Can(ExtensionAction.Remove),
        "Conflict permits removing the unified add-in, not replacing the separate tree");
    var tree=new ConversationInfo{PackageReady=true,State=ConversationState.Absent};
-   Check(tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Only explicit enable when absent");
+   Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Tree cannot enable a separate add-in when unified host is not verified");
    tree.State=ConversationState.Current;
    Check(tree.Can(ExtensionAction.Remove)&&tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Install),"Current tree actions");
    tree.AppRunning=true;Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update),"Running app gate");
@@ -92,7 +92,7 @@ class CatalogChecks {
    tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
    Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta004+"+new string('a',40))&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('a',64))&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta001+"+new string('a',40))&&
@@ -100,8 +100,8 @@ class CatalogChecks {
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
        !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta006")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta007-custom")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta008-custom")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
