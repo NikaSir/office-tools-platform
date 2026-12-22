@@ -43,6 +43,7 @@ namespace OfficeTools {
         ProfileDialog settingsWindow;
         ExtensionsDialog extensionsWindow;
         bool importing,discovering,probeRunning,runtimeRunning;
+        int launchInFlight;
         readonly HashSet<string> pending=new HashSet<string>();
         readonly Dictionary<string,AppProbe> cache=new Dictionary<string,AppProbe>();
         string runtimeCaption="Проверяется Desktop Runtime 10 x64";
@@ -138,7 +139,7 @@ namespace OfficeTools {
         }
         void Extensions(){
             if(extensionsWindow!=null&&!extensionsWindow.IsDisposed){ActivateWindow(extensionsWindow);return;}
-            var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo);
+            var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo,allowMutation:()=>!profileRunning&&launchInFlight==0);
             extensionsWindow=dialog;
             dialog.FormClosed+=(s,e)=>{if(ReferenceEquals(extensionsWindow,dialog))extensionsWindow=null;};
             if(dialog.StartPosition!=FormStartPosition.Manual)dialog.StartPosition=FormStartPosition.CenterScreen;
@@ -281,7 +282,7 @@ namespace OfficeTools {
                 try{var e=await Task.Run(()=>Portable.Import(path,choice==DialogResult.Yes,Path.GetFileNameWithoutExtension(path),"Portable"));var next=Copy();next.Entries.Add(e);if(!Commit(next))MessageBox.Show(this,"Копия сохранена в "+Path.GetDirectoryName(OfficeTools.Layout.Resolve(Store.Root,e.Target))+", запись не добавлена.");}catch(Exception ex){Error(ex);}finally{importing=false;}
             }
         }
-        async Task RunOne(Entry e){try{await Task.Run(()=>Store.Launch(e));status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){Error(ex);}}
+        async Task RunOne(Entry e){if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{await Task.Run(()=>Store.Launch(e));if(!disposed)status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
         async void LaunchSelected(){var e=Selected();if(e==null)return;if(e.Kind=="shortcut"&&MessageBox.Show(this,"Открыть ярлык "+e.Target+"? Проверьте назначение ярлыка в свойствах Windows.","Открытие ярлыка",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RunOne(e);}
         void RebuildProfileMenus(){
             foreach(var menu in new[]{trayProfiles,actionProfiles}){
@@ -296,6 +297,7 @@ namespace OfficeTools {
         }
         async void RunProfile(string id){
             if(profileRunning)return;
+            if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}
             var entries=catalog.LaunchEntries(id);if(entries.Length==0)return;
             profileRunning=true;trayProfiles.Enabled=actionProfiles.Enabled=false;
             try{foreach(var e in entries){await RunOne(e);await Task.Delay(350);}}

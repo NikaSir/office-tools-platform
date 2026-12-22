@@ -27,8 +27,10 @@ namespace OfficeTools {
         readonly Func<ExtensionSpec,ExtensionInfo> inspect;
         readonly Func<ExplorerInfo> inspectExplorer;
         readonly Func<string,ConversationInfo> inspectTree;
-        internal ExtensionsDialog(string root,Icon icon,bool demo=false,Func<ExtensionSpec,ExtensionInfo> inspect=null,Func<ExplorerInfo> inspectExplorer=null,Func<string,ConversationInfo> inspectTree=null) {
+        readonly Func<bool> allowMutation;
+        internal ExtensionsDialog(string root,Icon icon,bool demo=false,Func<ExtensionSpec,ExtensionInfo> inspect=null,Func<ExplorerInfo> inspectExplorer=null,Func<string,ConversationInfo> inspectTree=null,Func<bool> allowMutation=null) {
             this.root=root;this.demo=demo;
+            this.allowMutation=allowMutation??(()=>true);
             this.inspect=inspect??(spec=>OfficeExtensions.Inspect(root,spec));
             this.inspectExplorer=inspectExplorer??(()=>ExplorerExtension.ReadState(root));
             this.inspectTree=inspectTree??(pin=>ConversationExtension.Inspect(root,pin));
@@ -148,12 +150,14 @@ namespace OfficeTools {
         }
         async void Execute(ExtensionAction action){
             int i=Selected;if(busy||checking||demo||!Can(i,action))return;
+            if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}
             bool isExplorer=i==ExplorerRow,isTree=i==TreeRow;var spec=isExplorer||isTree?null:OfficeExtensions.Specs[i];
             string verb=action==ExtensionAction.Remove?"Удалить":action==ExtensionAction.Install?"Установить":action==ExtensionAction.Recover?"Восстановить":"Обновить / переустановить";
             string prompt=isTree?(action==ExtensionAction.Remove?"Отключить эксперимент и удалить отдельную надстройку дерева?":"Явно включить экспериментальное дерево переписки ("+ConversationExtension.Version+")?")+
                 "\nСохраните работу, закройте Outlook и Mail Ticker. Office Link и настройки Ленты не меняются."
                 :isExplorer?verb+" «Отправить через Outlook» для текущего пользователя?\nИспользуется MSIX издателя "+ExplorerExtension.Publisher+". Windows проверит доверие к подписи.":verb+" Office Tools Add-in для "+spec.App+"?\nСохраните документы и закройте "+spec.App+". Используется локальный проверенный комплект "+OfficeExtensions.Version+". При удалении восстанавливается прежнее состояние Link и дерева.";
             if(MessageBox.Show(this,prompt,"Расширения",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}
             busy=true;result.Text="Выполняется: "+verb+"…";SetCommands();
             string message;
             try{message=await Task.Run(()=>isTree?ConversationExtension.Run(root,treePin,action):isExplorer?ExplorerExtension.Run(root,action):OfficeExtensions.Run(root,spec,action));}
