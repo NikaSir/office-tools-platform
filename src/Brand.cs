@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools {
     internal static class Brand {
-        internal const string Version="0.1.1-beta013";
+        internal const string Version="0.1.1-beta014";
         static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
@@ -58,7 +58,7 @@ namespace OfficeTools {
             if(!SystemInformation.HighContrast){b.UseVisualStyleBackColor=false;b.BackColor=Color.White;b.ForeColor=Ink;b.FlatAppearance.BorderColor=Color.FromArgb(209,213,219);b.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,249,230);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(255,242,200);}
         }
         internal static void FormStyle(Form form) {
-            form.Font=new Font("Segoe UI",10F,FontStyle.Regular,GraphicsUnit.Point);
+            form.Font=new Font("Segoe UI",11F,FontStyle.Regular,GraphicsUnit.Point);
             if(!SystemInformation.HighContrast) {form.BackColor=NikaSColors.Surface;form.ForeColor=Ink;}
         }
         internal static void Apply(Control c) {
@@ -68,12 +68,12 @@ namespace OfficeTools {
             else if(c is NikaSSettingsTabStrip.TabButton){}
             else if(c is Button)ButtonStyle((Button)c,false);
             else if(c is NikaSSettingsCheckBox checkbox){checkbox.Styled=!SystemInformation.HighContrast;}
-            else if(c is Label && c.Name=="DialogVersion"){c.ForeColor=NikaSColors.Secondary;}
+            else if(c is Label && (c.Name=="DialogVersion"||c.Name=="LauncherVersion")){c.ForeColor=NikaSColors.Secondary;}
             else if(c is Panel || c is Label || c is CheckBox){c.ForeColor=Ink;}
             foreach(Control child in c.Controls)Apply(child);
         }
         internal static void ButtonStyle(Button b,bool primary) {
-            b.MinimumSize=new Size(0,34);b.AutoSize=true;b.Padding=new Padding(8,3,8,3);
+            b.MinimumSize=new Size(b.MinimumSize.Width,Math.Max(b.MinimumSize.Height,34));b.AutoSize=true;b.Padding=new Padding(8,3,8,3);
             if(b is NikaSSettingsButton styled){styled.Kind=primary?NikaSSettingsButtonKind.Primary:NikaSSettingsButtonKind.Neutral;styled.Styled=!SystemInformation.HighContrast;styled.FlatStyle=FlatStyle.Standard;styled.Padding=new Padding(14,3,14,3);styled.Invalidate();return;}
             if(SystemInformation.HighContrast)return;
             b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Border;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,242,200);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(255,233,168);

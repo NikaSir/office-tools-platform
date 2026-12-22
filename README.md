@@ -1,3 +1,5 @@
+> Office Launcher 0.1.1-beta014: нижняя панель UI v1.0, шрифты Mail Ticker; поддержка Ticker beta005.
+
 > Office Launcher 0.1.1-beta013: поддержка Mail Ticker beta004 (приглашения на совещания), сохранена совместимость beta003. Для дерева — только точный комплект и соответствующий подтверждённый SHA-256 манифеста.
 
 > Office Launcher 0.1.1-beta012: уточнение [Office Tools UI v1.0](contracts/OFFICE_TOOLS_UI_v1.0.md), испытания оформления трёх окон.

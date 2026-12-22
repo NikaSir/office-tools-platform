@@ -26,11 +26,14 @@
     "headerFamily": "Segoe UI Semibold",
     "headerPt": 14.5,
     "bodyPt": [
-      10,
       11
     ],
     "secondaryPt": 9,
-    "trayMenuPt": 10
+    "trayMenuPt": 10,
+    "tabPt": 11,
+    "sectionPt": 11,
+    "versionPt": 9,
+    "primaryCommitPt": 11
   },
   "geometryDip": {
     "headerHeight": 53,
@@ -55,7 +58,22 @@
     "tabHeightMin": 38,
     "tabUnderline": 3,
     "tabHorizontalPadding": 10,
-    "footerHorizontalPadding": 24
+    "footerHorizontalPadding": 15,
+    "footerVerticalPadding": 8,
+    "versionPadding": [
+      18,
+      5,
+      18,
+      6
+    ],
+    "cancelMin": [
+      94,
+      36
+    ],
+    "saveMin": [
+      108,
+      36
+    ]
   },
   "icons": {
     "launcher": {

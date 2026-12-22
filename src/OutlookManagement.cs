@@ -56,7 +56,8 @@ namespace OfficeTools {
         }
         internal static bool CompatibleTickerVersion(string value){
             return String.Equals(value,"0.4.56-beta003",StringComparison.Ordinal)||
-                String.Equals(value,"0.4.56-beta004",StringComparison.Ordinal);
+                String.Equals(value,"0.4.56-beta004",StringComparison.Ordinal)||
+                String.Equals(value,"0.4.56-beta005",StringComparison.Ordinal);
         }
         internal static OutlookManager TryAcquire(Catalog config,out string status){
             status="Управление выключено";if(!config.ManageOutlook)return null;
@@ -68,7 +69,7 @@ namespace OfficeTools {
                     if(eligible.Length!=1 || !(spec[0]=="OfficeMailTicker.exe"
                         ? CompatibleTickerVersion(FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion)
                         : String.Equals(FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion,spec[1],StringComparison.Ordinal))){
-                        status="Требуются Agenda beta001 и Mail Ticker beta003 или beta004";return null;
+                        status="Требуются Agenda beta001 и Mail Ticker beta003, beta004 или beta005";return null;
                     }
                 }
                 bool created;

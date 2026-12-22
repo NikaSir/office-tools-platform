@@ -36,7 +36,7 @@ namespace OfficeTools {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
         readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
-        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing; bool backgroundStarted;
+        readonly EventWaitHandle reveal; EventWaitHandle openOutlookRequest; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing; bool backgroundStarted;
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
@@ -117,9 +117,10 @@ namespace OfficeTools {
             list.SelectedIndexChanged+=(sender,args)=>{if(!refreshing&&list.SelectedItems.Count>0)selectedId=((Entry)list.SelectedItems[0].Tag).Id;};
             foreach(Control drop in new Control[]{cards,list}){drop.DragEnter+=(sender,args)=>{if(args.Data.GetDataPresent(DataFormats.FileDrop))args.Effect=DragDropEffects.Copy;};drop.DragDrop+=(sender,args)=>{var paths=(string[])args.Data.GetData(DataFormats.FileDrop);foreach(var path in paths.Take(20))Add(path);};}
             content.Controls.Add(list);content.Controls.Add(cards);list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();root.Controls.Add(content,0,3);
-            var foot=new FlowLayoutPanel{Name="LauncherFooter",Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=new Padding(0,12,0,0),Padding=new Padding(0,8,0,0)};
+            var footer=new TableLayoutPanel{Name="LauncherFooter",Dock=DockStyle.Fill,AutoSize=true,ColumnCount=1,RowCount=2,Margin=new Padding(0,8,0,0)};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));footer.Controls.Add(DialogChrome.VersionLabel("LauncherVersion",false),0,0);
+            var foot=new FlowLayoutPanel{Name="LauncherCommandBar",Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=Padding.Empty,Padding=new Padding(0,8,0,0)};
             foot.Paint+=(s,e)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(NikaSColors.Border))e.Graphics.DrawLine(pen,0,0,foot.ClientSize.Width-1,0);};
-            status.AutoSize=true;status.Margin=new Padding(0,10,12,0);foot.Controls.Add(status);foot.Controls.Add(prevPage);foot.Controls.Add(pageLabel);foot.Controls.Add(nextPage);root.Controls.Add(foot,0,4);Controls.Add(root);
+            status.AutoSize=true;status.Margin=new Padding(0,10,12,0);foot.Controls.Add(status);foot.Controls.Add(prevPage);foot.Controls.Add(pageLabel);foot.Controls.Add(nextPage);footer.Controls.Add(foot,0,1);root.Controls.Add(footer,0,4);Controls.Add(root);
             prevPage.Click+=(sender,args)=>{if(page>0){page--;RefreshItems();}};nextPage.Click+=(sender,args)=>{page++;RefreshItems();};
             cardMenu.Items.Add("Запустить",null,(sender,args)=>LaunchSelected());cardMenu.Items.Add("Изменить",null,(sender,args)=>Edit());cardMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());
             cardMenu.Opening+=(sender,args)=>{if(cardMenu.SourceControl is Button && cardMenu.SourceControl.Tag is Entry)selectedId=((Entry)cardMenu.SourceControl.Tag).Id;foreach(ToolStripItem item in cardMenu.Items)item.Enabled=Selected()!=null;};
@@ -148,7 +149,12 @@ namespace OfficeTools {
             if(demo==null){
                 RememberPlacement("launcher-window.txt");
                 tray.Icon=trayIcon;tray.Text="Office Tools Launcher "+Brand.Version;tray.ContextMenuStrip=trayMenu;tray.Visible=true;tray.DoubleClick+=(sender,args)=>Reveal();
-                signal.Interval=500;signal.Tick+=(sender,args)=>{if(reveal.WaitOne(0))Reveal();};signal.Start();
+                var requestSecurity=new System.Security.AccessControl.EventWaitHandleSecurity();
+                using(var user=WindowsIdentity.GetCurrent()){
+                    requestSecurity.AddAccessRule(new System.Security.AccessControl.EventWaitHandleAccessRule(user.User,System.Security.AccessControl.EventWaitHandleRights.FullControl,System.Security.AccessControl.AccessControlType.Allow));
+                    bool created;openOutlookRequest=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\OfficeLauncher.OpenOutlook.v1."+user.User.Value,out created,requestSecurity);
+                }
+                signal.Interval=500;signal.Tick+=async(sender,args)=>{if(reveal.WaitOne(0))Reveal();if(openOutlookRequest.WaitOne(0))await OpenOutlook();};signal.Start();
                 FormClosing+=(sender,args)=>{if(!exit&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;Hide();SavePlacement(false);}};
 
             }
@@ -354,7 +360,7 @@ namespace OfficeTools {
                 PostUi(()=>{runtimeRunning=false;if(disposed||IsDisposed)return;runtimeCaption=caption;if(Visible)UpdateFooter();});
             });
         }
-        void UpdateFooter(){status.Text=catalog.Entries.Count(Matches)+" из "+catalog.Entries.Count+" приложений • "+runtimeCaption+" • "+Brand.Version;}
+        void UpdateFooter(){status.Text=catalog.Entries.Count(Matches)+" из "+catalog.Entries.Count+" приложений • "+runtimeCaption;}
         Entry Selected(){return catalog.Entries.FirstOrDefault(e=>e.Id==selectedId);}
         void ReloadCategories(){page=0;}
         bool Matches(Entry e){bool own=String.Equals(e.Category,"Office Tools",StringComparison.OrdinalIgnoreCase);bool office=String.Equals(e.Category,"MSOffice",StringComparison.OrdinalIgnoreCase);return (filter=="Все"||(filter=="Office Tools"&&own)||(filter=="MSOffice"&&office)||(filter=="Внешние"&&!own&&!office))&&(e.Name+" "+e.Category+" "+e.Target).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0;}
@@ -445,7 +451,7 @@ namespace OfficeTools {
             if(dialog.StartPosition!=FormStartPosition.Manual)dialog.StartPosition=FormStartPosition.CenterScreen;
             try{dialog.ShowPrepared(catalog.AnimateWindows,catalog.AnimationDurationMs);ActivateWindow(dialog);}catch{settingsWindow=null;profileEditing=false;dialog.Dispose();throw;}
         }
-        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;probeTimer.Dispose();warmTimer.Dispose();outlookTimer.Dispose();outlookManager?.Dispose();foreach(var owned in ownedTools)owned.Dispose();ownedTools.Clear();settingsWindow?.Dispose();extensionsWindow?.Dispose();foreach(var p in cache.Values)p.Dispose();cache.Clear();signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;probeTimer.Dispose();warmTimer.Dispose();outlookTimer.Dispose();outlookManager?.Dispose();foreach(var owned in ownedTools)owned.Dispose();ownedTools.Clear();settingsWindow?.Dispose();extensionsWindow?.Dispose();foreach(var p in cache.Values)p.Dispose();cache.Clear();signal.Stop();signal.Dispose();openOutlookRequest?.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
     }
     sealed class EntryDialog:NikaSWindow {
         readonly TextBox name=new TextBox(),target=new TextBox(),category=new TextBox(),args=new TextBox(),work=new TextBox();

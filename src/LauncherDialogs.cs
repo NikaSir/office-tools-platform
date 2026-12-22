@@ -6,16 +6,24 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 namespace OfficeTools {
     internal static class DialogChrome {
-        internal static TableLayoutPanel Footer(Button ok,Button cancel){
-            var bar=new TableLayoutPanel{Name="DialogFooter",Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=1,Padding=new Padding(24,8,24,8)};
+        internal static Label VersionLabel(string name="DialogVersion",bool inset=true){
+            var label=new Label{Name=name,Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Dock=DockStyle.Fill,Margin=Padding.Empty,Padding=inset?new Padding(18,5,18,6):new Padding(0,5,0,6),TextAlign=ContentAlignment.MiddleLeft};
+            var font=new Font("Segoe UI",9f,FontStyle.Regular,GraphicsUnit.Point);label.Font=font;label.Disposed+=(s,e)=>font.Dispose();return label;
+        }
+        internal static TableLayoutPanel Footer(Button ok,Button cancel,Button reset=null){
+            var footer=new TableLayoutPanel{Name="DialogFooter",Dock=DockStyle.Bottom,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            footer.Controls.Add(VersionLabel(),0,0);
+            var bar=new TableLayoutPanel{Name="DialogCommandBar",Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,RowCount=1,Padding=new Padding(15,8,15,8),Margin=Padding.Empty};
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var version=new Label{Name="DialogVersion",Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Anchor=AnchorStyles.Left};
-            bar.Controls.Add(version,0,0);
             var commands=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,WrapContents=false,Margin=Padding.Empty};
             if(cancel!=null){cancel.MinimumSize=new Size(94,36);commands.Controls.Add(cancel);}
             ok.MinimumSize=new Size(108,36);commands.Controls.Add(ok);bar.Controls.Add(commands,1,0);
+            if(reset!=null){reset.MinimumSize=new Size(0,36);reset.Anchor=AnchorStyles.Left;bar.Controls.Add(reset,0,0);}
+            if(cancel!=null){var font=new Font("Segoe UI",11f,FontStyle.Bold,GraphicsUnit.Point);ok.Font=font;ok.Disposed+=(s,e)=>font.Dispose();}
             bar.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,bar.ClientSize.Width,0);};
-            return bar;
+            footer.Controls.Add(bar,0,1);return footer;
         }
     }
     internal sealed class ProfileDialog:NikaSWindow {
@@ -64,7 +72,7 @@ namespace OfficeTools {
             void Row(TableLayoutPanel section,Control control){
                 int row=section.RowCount++;section.RowStyles.Add(new RowStyle(SizeType.AutoSize));section.Controls.Add(control,0,row);
             }
-            Label Heading(string label)=>new Label{Text=label,AutoSize=true,Font=new Font("Segoe UI Semibold",11f),Margin=new Padding(0,0,0,6)};
+            Label Heading(string label)=>new Label{Text=label,AutoSize=true,Font=new Font("Segoe UI",11f,FontStyle.Bold),Margin=new Padding(0,0,0,6)};
             var top=Section("ProfileIdentity");
             Row(top,Heading("Профили"));
             var profileRow=new TableLayoutPanel{ColumnCount=3,Dock=DockStyle.Top,AutoSize=true,Margin=Padding.Empty,Padding=new Padding(0,0,0,4)};
@@ -102,7 +110,7 @@ namespace OfficeTools {
             var components=new TabPage("Компоненты и Runtime"){BackColor=Color.White};
             tabs.TabPages.AddRange(new[]{general,profiles,outlook,components});
             profiles.Controls.Add(viewport);
-            InfoPage(general,"Office Tools Launcher","Версия "+Brand.Version+"\nПриложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count);
+            InfoPage(general,"Office Tools Launcher", "Приложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count);
             var generalPanel=(TableLayoutPanel)general.Controls[0];animateWindows.Checked=draft.AnimateWindows;generalPanel.Controls.Add(animateWindows,0,2);animationDuration.Value=draft.AnimationDurationMs;animationDuration.Enabled=draft.AnimateWindows;
             var durationRow=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(8,3,0,10)};
             durationRow.Controls.Add(new Label{Text="Длительность, мс",AutoSize=true,Margin=new Padding(0,5,12,0)});
@@ -167,7 +175,22 @@ namespace OfficeTools {
             tabs.Font=Font;
             tabs.Styled=!SystemInformation.HighContrast;
             var tabStrip=new NikaSSettingsTabStrip(tabs){Name="SettingsTabStrip",Visible=tabs.Styled};
-            Controls.Add(tabs);Controls.Add(DialogChrome.Footer(ok,cancel));Controls.Add(tabStrip);CancelButton=cancel;AcceptButton=ok;
+            var reset=new NikaSSettingsButton{Name="ResetSettings",Text="Сбросить…",AutoSize=true};
+            var resetMenu=new ContextMenuStrip{Font=Font};
+            void RestoreSection(int section){
+                if(section==0){animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
+                else if(section==1){startup.Checked=false;draft.AutoStartProfileId=null;draft.LaunchProfileId=null;RebuildAuto();}
+                else if(section==2){manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
+            }
+            var resetTab=resetMenu.Items.Add("Эту вкладку",null,(s,e)=>RestoreSection(tabs.SelectedIndex));
+            resetMenu.Items.Add("Все настройки…",null,(s,e)=>{
+                if(MessageBox.Show(this,"Вернуть настройки запуска, анимации и Outlook к исходным значениям? Каталог, профили и состав профилей сохранятся. Изменения вступят в силу только после сохранения.","Сброс настроек",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+                for(int i=0;i<3;i++)RestoreSection(i);
+            });
+            resetMenu.Opening+=(s,e)=>resetTab.Enabled=tabs.SelectedIndex<3;
+            reset.ContextMenuStrip=resetMenu;reset.Disposed+=(s,e)=>resetMenu.Dispose();
+            reset.Click+=(s,e)=>resetMenu.Show(reset,Point.Empty,ToolStripDropDownDirection.AboveRight);
+            Controls.Add(tabs);Controls.Add(DialogChrome.Footer(ok,cancel,reset));Controls.Add(tabStrip);CancelButton=cancel;AcceptButton=ok;
             bool sizing=false;
             void FitBody(){
                 if(sizing||viewport.ClientSize.Width<=0)return;sizing=true;
@@ -181,7 +204,7 @@ namespace OfficeTools {
                 }finally{sizing=false;}
             }
             viewport.SizeChanged+=(s,e)=>FitBody();body.Layout+=(s,e)=>FitBody();Shown+=(s,e)=>{FitWorkArea();FitBody();};DpiChanged+=(s,e)=>BeginInvoke((Action)(()=>{FitWorkArea();FitBody();}));
-            Brand.Apply(this);Brand.ButtonStyle(ok,true);
+            Brand.Apply(this);Brand.ButtonStyle(ok,true);reset.Kind=NikaSSettingsButtonKind.Text;reset.Invalidate();
             // Rebuilding choices must never overwrite the selected startup id.
             selector.SelectedIndexChanged+=(s,e)=>{if(!updating)SelectProfile(selector.SelectedItem as LaunchProfile);};
             name.TextChanged+=(s,e)=>{if(!updating&&current!=null){current.Name=name.Text;int at=selector.SelectedIndex;if(at>=0){updating=true;selector.Items[at]=current;selector.SelectedIndex=at;updating=false;}RebuildAuto();}};
@@ -204,7 +227,7 @@ namespace OfficeTools {
         static Label InfoPage(TabPage page,string heading,string value){
             var panel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            panel.Controls.Add(new Label{Text=heading,AutoSize=true,Font=new Font("Segoe UI Semibold",12)},0,0);
+            panel.Controls.Add(new Label{Text=heading,AutoSize=true,Font=new Font("Segoe UI",11f,FontStyle.Bold)},0,0);
             var label=new Label{Name=page.Text=="Microsoft Outlook"?"OutlookInfo":page.Text=="Компоненты и Runtime"?"RuntimeInfo":"GeneralInfo",Text=value,AutoSize=true,Margin=new Padding(0,12,0,0)};
             panel.Controls.Add(label,0,1);page.AutoScroll=true;page.Controls.Add(panel);
             page.SizeChanged+=(s,e)=>label.MaximumSize=new Size(Math.Max(100,page.ClientSize.Width-48),0);

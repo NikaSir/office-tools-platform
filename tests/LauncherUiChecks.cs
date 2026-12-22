@@ -47,7 +47,15 @@ namespace OfficeTools {
             Check(header.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header color differs from Mail Ticker");
             Check(underlay.Visible&&underlay.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header edge fill missing or wrong color");
             Check(underlay.Left==0&&underlay.Top==0&&underlay.Width==form.ClientSize.Width&&underlay.Bottom==header.Bottom,"Header must fill top and side window margins");
-            Check(header.Font.FontFamily.Name=="Segoe UI","Header font family differs");
+            Check(header.Font.FontFamily.Name=="Segoe UI","Header font family differs");Check(form.Font.SizeInPoints==11f,"Body font differs from Ticker settings");
+        }
+        static void CheckFooter(Form form,bool reset){
+            var footer=Find<Panel>(form,"DialogFooter");
+            var version=Find<Label>(form,"DialogVersion");var bar=Find<Panel>(form,"DialogCommandBar");
+            Check(form.Font.SizeInPoints==11f&&version.Font.SizeInPoints==9f,"Fonts must match Mail Ticker");
+            Check(version.Text=="Версия "+Brand.Version&&version.Bottom<=bar.Top,"Version must be above command divider");
+            Check(footer.ClientRectangle.Contains(bar.Bounds)&&footer.ClientRectangle.Contains(version.Bounds),"Footer is clipped");
+            Check(form.Controls.Find("ResetSettings",true).Length==(reset?1:0),"Reset command must exist only in settings");
         }
         static void CheckFlatTabs(Control strip,int selected){
             var buttons=strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ToArray();
@@ -113,13 +121,13 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta013-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta014-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
-                        extensions.Show(form);Pump();CheckWindowStyle(extensions);
+                        extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta013","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta014","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -151,9 +159,17 @@ namespace OfficeTools {
                             slow.Close();Pump();Check(!slow.Visible,"Cannot close while reading status");
                         }finally{gate.Set();finished.WaitOne(2000);Pump();}
                     }
+                    using(var resetDialog=new ProfileDialog(catalog,false,form.Icon,false,null,0)){
+                        resetDialog.Show(form);Pump();
+                        var animate=Find<CheckBox>(resetDialog,"AnimateWindows");animate.Checked=true;
+                        var duration=Find<NumericUpDown>(resetDialog,"AnimationDuration");duration.Value=650;
+                        Find<Button>(resetDialog,"ResetSettings").ContextMenuStrip.Items[0].PerformClick();Pump();
+                        Check(!animate.Checked&&duration.Value==Catalog.DefaultAnimationDurationMs&&resetDialog.Result.Profiles.Count==catalog.Profiles.Count,"Reset must restore draft without deleting profiles");
+                        resetDialog.Close();
+                    }
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);
-                        Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");
+                        Check(Find<Panel>(profile,"DialogFooter").Visible,"Profile footer missing");CheckFooter(profile,true);
                         var name=Find<TextBox>(profile,"ProfileName");Check(name.Text=="Рабочий","Profile draft missing");
                         Check(profile.CancelButton!=null&&profile.AcceptButton!=null,"Missing keyboard commands");
                         var selector=Find<ComboBox>(profile,"ProfileSelector");var members=Find<CheckedListBox>(profile,"ProfileMembers");var auto=Find<ComboBox>(profile,"AutoStartProfile");
@@ -185,7 +201,7 @@ namespace OfficeTools {
                         Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
-                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);if(!SystemInformation.HighContrast)CheckFlatTabs(Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip"),1);
+                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);CheckFooter(profile,true);if(!SystemInformation.HighContrast)CheckFlatTabs(Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip"),1);
                         var viewport=Find<Panel>(profile,"ProfileViewport");
                         if(viewport.VerticalScroll.Visible){viewport.ScrollControlIntoView(Find<Label>(profile,"StartupStatus"));Pump();Check(viewport.RectangleToScreen(viewport.ClientRectangle).Contains(auto.RectangleToScreen(auto.ClientRectangle)),"Autostart must scroll fully into view");viewport.AutoScrollPosition=Point.Empty;Pump();}
                         Capture(profile,prefix+"profile-small.png");
