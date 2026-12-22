@@ -79,7 +79,9 @@ namespace OfficeTools {
                 using(var form=new Launcher(signal,false,catalog)){
                     form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
-                    Cards(cards,5);Check(cards.Visible&&!list.Visible,"Default view is not cards");
+                    Cards(cards,3);Check(cards.Visible&&!list.Visible,"Default view is not cards");
+                    Check(Walk(form).OfType<Button>().Single(b=>b.Text=="Office Tools").AccessibleName.Contains("выбрано"),"Default category is not Office Tools");
+                    Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,5);
                     search.Text="Agenda";Pump();Cards(cards,1);
                     search.Text="nothing matches";Pump();Cards(cards,0);Check(cards.Controls.OfType<Label>().Any(),"Missing empty state");
                     search.Clear();Pump();Cards(cards,5);
@@ -95,13 +97,13 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta005-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta006-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta005","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta006","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -169,7 +171,39 @@ namespace OfficeTools {
                     var menu=form.TrayMenuForChecks;Check(menu.Font.Name=="Segoe UI"&&menu.Font.SizeInPoints==10,"Tray font differs from Mail Ticker");
                     Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");
                     menu.Show(form,new Point(40,40));Pump();Capture(menu,prefix+"tray.png");menu.Close();Pump();
+                    var openSettings=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Настройки…");
+                    var openExtensions=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Расширения…");
+                    var openMain=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Открыть Launcher");
+                    form.Hide();Pump();openSettings.PerformClick();Pump();
+                    var detached=form.SettingsForChecks;Check(detached!=null&&detached.Visible&&!form.Visible&&detached.Owner==null,"Settings exposed the main form");
+                    openSettings.PerformClick();Pump();Check(ReferenceEquals(detached,form.SettingsForChecks),"Duplicate settings window");
+                    for(int i=0;i<20&&!Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим");i++){Pump();Thread.Sleep(10);}
+                    Check(Find<Label>(detached,"OutlookInfo").Text.Contains("Демонстрационный режим")&&Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим"),"Hidden settings diagnostics were not warmed");
+                    openExtensions.PerformClick();Pump();var ext=form.ExtensionsForChecks;
+                    Check(ext!=null&&ext.Visible&&!form.Visible&&ext.Owner==null,"Extensions exposed the main form");
+                    openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks),"Duplicate extensions window");
+                    Find<Button>(ext,"CloseExtensions").PerformClick();Pump();Check(form.ExtensionsForChecks==null&&!form.Visible,"Closing extensions exposed main");
+                    Find<Button>(detached,"CancelSettings").PerformClick();Pump();Check(form.SettingsForChecks==null&&!form.Visible,"Closing settings exposed main");
+                    openMain.PerformClick();Pump();Cards(cards,3);Check(form.Visible,"Main could not reopen");
+                    toggle.PerformClick();Pump();Walk(form).OfType<Button>().Single(b=>b.Text=="MSOffice").PerformClick();Pump();
+                    form.Hide();openMain.PerformClick();Pump();Check(list.Visible&&list.Items.Count==3,"Reopen must reset category without resetting view");
+                    toggle.PerformClick();Pump();
                     form.Close();
+                }
+                // Reverse the catalog: Office Tools must still be checked before hidden categories.
+                var priorityCatalog=catalog.Copy();priorityCatalog.Entries.Reverse();
+                using(var checkedFirst=new ManualResetEvent(false))
+                using(var releaseProbe=new ManualResetEvent(false))
+                using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset)){
+                    string firstCategory=null;int count=0;
+                    using(var priority=new Launcher(signal,false,priorityCatalog,e=>{
+                        if(Interlocked.Increment(ref count)==1){firstCategory=e.Category;checkedFirst.Set();releaseProbe.WaitOne(3000);}
+                        return "Готово";
+                    })){
+                        try{priority.Show();Pump();Check(checkedFirst.WaitOne(2000)&&firstCategory=="Office Tools","Background priority ignored visible category");
+                            Check(priority.Visible,"Slow app probe blocked main window");}
+                        finally{releaseProbe.Set();priority.Close();Pump();}
+                    }
                 }
                 Console.WriteLine("Real WinForms window: cards, owned artwork, search, filters, table, resizing and Mail Ticker header/background parity passed.");return 0;
             }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

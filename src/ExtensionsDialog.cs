@@ -15,7 +15,7 @@ namespace OfficeTools {
         readonly NikaSSettingsButton update=new NikaSSettingsButton{Name="UpdateExtension",Text="Обновить"};
         readonly NikaSSettingsButton remove=new NikaSSettingsButton{Name="RemoveExtension",Text="Удалить"};
         readonly NikaSSettingsButton refresh=new NikaSSettingsButton{Name="RefreshExtensions",Text="Проверить состояние"};
-        readonly NikaSSettingsButton close=new NikaSSettingsButton{Text="Закрыть",DialogResult=DialogResult.Cancel};
+        readonly NikaSSettingsButton close=new NikaSSettingsButton{Name="CloseExtensions",Text="Закрыть",DialogResult=DialogResult.Cancel};
         ExtensionInfo[] states;
         ExplorerInfo explorer;
         ConversationInfo tree;
@@ -23,6 +23,7 @@ namespace OfficeTools {
         readonly NikaSSettingsButton approve=new NikaSSettingsButton{Name="ApproveTreePackage",Text="Подтвердить SHA-256"};
         const int ExplorerRow=2, TreeRow=3;
         bool busy,checking;
+        internal bool OperationInProgress=>busy;
         readonly Func<ExtensionSpec,ExtensionInfo> inspect;
         readonly Func<ExplorerInfo> inspectExplorer;
         readonly Func<string,ConversationInfo> inspectTree;
@@ -49,6 +50,7 @@ namespace OfficeTools {
             install.Click+=(s,e)=>Execute(ExtensionAction.Install);
             update.Click+=(s,e)=>Execute(states!=null&&Selected>=0&&Selected<states.Length&&states[Selected]!=null&&states[Selected].State==ExtensionState.NeedsRecovery?ExtensionAction.Recover:ExtensionAction.Update);
             remove.Click+=(s,e)=>Execute(ExtensionAction.Remove);
+            close.Click+=(s,e)=>Close();
             FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
             InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
             if(!demo)RememberPlacement("extensions-window.txt");

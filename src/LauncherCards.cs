@@ -4,13 +4,18 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 namespace OfficeTools {
     internal sealed class LauncherCard:Button {
-        readonly string title, category, state;
+        readonly string title, category;
+        string state;
         bool hot;
         internal LauncherCard(Entry entry,string state){
             title=entry.Name;category=entry.Category;this.state=state;
             Text=title+"\n"+category+"\n"+state;
             AccessibleName=title+", "+category+", "+state;
             SetStyle(ControlStyles.OptimizedDoubleBuffer,true);
+        }
+        internal void SetState(string value){
+            if(state==value)return;state=value;Text=title+"\n"+category+"\n"+state;
+            AccessibleName=title+", "+category+", "+state;Invalidate();
         }
         protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;Invalidate();}
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=false;Invalidate();}
