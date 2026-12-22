@@ -19,11 +19,11 @@ class CatalogChecks {
   }
   var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
   try{
-   string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+   string lifecycleExe=System.Reflection.Assembly.GetExecutingAssembly().Location;
    var channel=new ToolLifecycle();
-   var childStart=new ProcessStartInfo(exe,"--lifecycle-test"){UseShellExecute=false,CreateNoWindow=true};
+   var childStart=new ProcessStartInfo(lifecycleExe,"--lifecycle-test"){UseShellExecute=false,CreateNoWindow=true};
    childStart.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
-   using(var child=OwnedTool.Capture(Process.Start(childStart),exe,"Lifecycle test",channel)){
+   using(var child=OwnedTool.Capture(Process.Start(childStart),lifecycleExe,"Lifecycle test",channel)){
      Check(child!=null&&child.RequestClose(),"Hidden process must confirm lifecycle shutdown");
    }
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
