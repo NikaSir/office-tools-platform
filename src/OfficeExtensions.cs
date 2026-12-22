@@ -31,9 +31,9 @@ namespace OfficeTools {
         }
     }
     internal static class OfficeExtensions {
-        internal const string Version="1.0.0-beta001";
+        internal const string Version="1.0.0-beta002";
         // Pinned exact installer emitted by the reviewed office-link candidate CI.
-        internal const string InstallerHash="aa551adbe23a407a290ca21c508a89ddc26c2b006311f901246673652210a971";
+        internal const string InstallerHash="1ebb974cb1de819662965bc567e60b9013945fa9943b9968f10420597fac05b0";
         internal static readonly ExtensionSpec[] Specs={
             new ExtensionSpec("Word","WINWORD","{9432D97B-45C0-49CA-8772-5B5E4F6F8137}"),
             new ExtensionSpec("Outlook","OUTLOOK","{6C1AE129-55C6-46DA-95D2-41DC4AED5360}")
@@ -82,7 +82,7 @@ namespace OfficeTools {
             var start=new ProcessStartInfo(spec.InstallerPath(root),verb+" "+spec.App){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(spec.InstallerPath(root)),CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
             using(var p=Process.Start(start)){
                 var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
-                if(verb=="status"&&!p.WaitForExit(5000)){p.Kill();p.WaitForExit();throw new TimeoutException("Проверка состояния не завершилась.");}
+                if((verb=="status"||verb=="tree-status")&&!p.WaitForExit(5000)){p.Kill();p.WaitForExit();throw new TimeoutException("Проверка состояния не завершилась.");}
                 p.WaitForExit();Task.WaitAll(stdout,stderr);code=p.ExitCode;
                 return (stdout.Result+"\n"+stderr.Result).Trim();
             }
@@ -102,6 +102,29 @@ namespace OfficeTools {
             }
             if(info.AppRunning)info.Detail=(info.Detail+" Закройте "+spec.App+" перед выполнением команды.").Trim();
             return info;
+        }
+        internal static ConversationState TreeStatus(string root) {
+            var spec=Specs[1];
+            using(OpenVerified(root,spec)){
+                int code;string output=Invoke(root,spec,"tree-status",out code);
+                if(code!=0)return ConversationState.Error;
+                switch(output.Split('\n')[0].Trim()){
+                    case "tree-enabled":return ConversationState.Current;
+                    case "tree-disabled":return ConversationState.Absent;
+                    default:return ConversationState.Error;
+                }
+            }
+        }
+        internal static string RunTree(string root,bool enable) {
+            var spec=Specs[1];
+            using(OpenVerified(root,spec)){
+                if(ConversationExtension.Running()||ConversationExtension.RegistrationExists())throw new InvalidOperationException("Закройте Outlook и Mail Ticker; исключите отдельное дерево.");
+                int code;string output=Invoke(root,spec,enable?"tree-enable":"tree-disable",out code);
+                if(code!=0)return "Ошибка управления встроенным деревом (код "+code+"). "+output;
+                var after=TreeStatus(root);
+                if(after!=(enable?ConversationState.Current:ConversationState.Absent))return "Ошибка контрольной проверки дерева.";
+                return enable?"Встроенное дерево включено. Запустите Outlook для испытаний.":"Эксперимент отключён; единая надстройка сохранена.";
+            }
         }
         internal static string StateText(ExtensionState state) {
             switch(state){case ExtensionState.Current:return "Зарегистрирована · "+Version;case ExtensionState.OtherOwned:return "Зарегистрирована · другая версия";case ExtensionState.NotRegistered:return "Единая надстройка не зарегистрирована";case ExtensionState.NeedsRecovery:return "Нужно восстановление";default:return "Требуется проверка";}

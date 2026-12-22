@@ -127,7 +127,7 @@ namespace OfficeTools {
                 Brand.FormStyle(dialog);
                 var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(20)};
                 content.RowStyles.Add(new RowStyle(SizeType.Percent,100));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="Введите SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Подтверждение действует до закрытия раздела."},0,0);
+                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta019 уже содержит независимую проверенную сумму."},0,0);
                 var digest=new TextBox{Name="TreeManifestDigest",Dock=DockStyle.Fill,MaxLength=64,Text=treePin??"",AccessibleName="SHA-256 манифеста из CI"};
                 content.Controls.Add(digest,0,1);
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};
@@ -158,7 +158,7 @@ namespace OfficeTools {
             Brand.ButtonStyle(install,install.Enabled);Brand.ButtonStyle(update,!install.Enabled&&update.Enabled);
             detail.Text=refreshPending?"Сохранённые данные. Ожидается повторная проверка.":demo?"Демонстрационные данные. Команды установки отключены.":i==ExplorerRow?(explorer?.Detail??"Проверяется…"):i==TreeRow?(tree?.Detail??"Проверяется…"):state==null?(checking?"Проверяется…":"Выберите расширение."):String.IsNullOrWhiteSpace(state.Detail)?"Сохраните документы и закройте выбранное приложение Office перед изменением.":state.Detail;
             install.Text=i==TreeRow?"Включить эксперимент":"Установить";
-            remove.Text=i==TreeRow?"Отключить и удалить":"Удалить";
+            remove.Text=i==TreeRow?(tree!=null&&tree.Legacy?"Отключить и удалить":"Отключить эксперимент"):"Удалить";
             update.Text=i==TreeRow?"Переустановить эксперимент":state!=null&&state.State==ExtensionState.NeedsRecovery?"Восстановить":state!=null&&state.State==ExtensionState.Current?"Переустановить":"Обновить";
         }
         async void Execute(ExtensionAction action){
@@ -166,8 +166,8 @@ namespace OfficeTools {
             if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}
             bool isExplorer=i==ExplorerRow,isTree=i==TreeRow;var spec=isExplorer||isTree?null:OfficeExtensions.Specs[i];
             string verb=action==ExtensionAction.Remove?"Удалить":action==ExtensionAction.Install?"Установить":action==ExtensionAction.Recover?"Восстановить":"Обновить / переустановить";
-            string prompt=isTree?(action==ExtensionAction.Remove?"Отключить эксперимент и удалить отдельную надстройку дерева?":"Явно включить экспериментальное дерево переписки ("+ConversationExtension.Version+")?")+
-                "\nСохраните работу, закройте Outlook и Mail Ticker. Office Link и настройки Ленты не меняются."
+            string prompt=isTree?(action==ExtensionAction.Remove?(tree!=null&&tree.Legacy?"Отключить и удалить прежнюю отдельную надстройку дерева?":"Отключить встроенное дерево, сохранив единую надстройку?"):"Явно включить встроенное дерево переписки ("+ConversationExtension.Version+")?")+
+                "\nСохраните работу, закройте Outlook и Mail Ticker. Ссылки, календарь и настройки Ленты не меняются."
                 :isExplorer?verb+" «Отправить через Outlook» для текущего пользователя?\nИспользуется MSIX издателя "+ExplorerExtension.Publisher+". Windows проверит доверие к подписи.":verb+" Office Tools Add-in для "+spec.App+"?\nСохраните документы и закройте "+spec.App+". Используется локальный проверенный комплект "+OfficeExtensions.Version+". При удалении восстанавливается прежнее состояние Link и дерева.";
             if(MessageBox.Show(this,prompt,"Расширения",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}

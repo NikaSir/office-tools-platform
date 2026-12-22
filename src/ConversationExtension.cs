@@ -12,13 +12,16 @@ namespace OfficeTools {
     internal enum ConversationState { Unverified, Absent, Current, OtherOwned, Conflict, Error }
     internal sealed class ConversationInfo {
         internal ConversationState State;
-        internal bool PackageReady, AppRunning;
+        internal bool PackageReady, AppRunning, UnifiedReady, Legacy;
         internal string Detail;
         internal bool Can(ExtensionAction action) {
-            if(!PackageReady||AppRunning)return false;
+            if(AppRunning)return false;
+            if(Legacy)return PackageReady&&action==ExtensionAction.Remove&&(State==ConversationState.Current||State==ConversationState.OtherOwned);
+            if(!UnifiedReady)return false;
+            if(action==ExtensionAction.Remove)return State==ConversationState.Current;
+            if(!PackageReady)return false;
             if(action==ExtensionAction.Install)return State==ConversationState.Absent;
-            if(action==ExtensionAction.Update||action==ExtensionAction.Remove)
-                return State==ConversationState.Current||State==ConversationState.OtherOwned;
+            if(action==ExtensionAction.Update)return State==ConversationState.Current;
             return false;
         }
     }
@@ -26,7 +29,8 @@ namespace OfficeTools {
     // Only the exact Ticker candidate implements protocol 1. No discovery, download,
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
-        internal const string Version="0.4.56-beta007";
+        internal const string Version="0.4.56-beta008";
+        internal const string ApprovedManifest="e2ff7308d942adef5390c672ce7657b7245dc9f13012b7a07b1864842a335d0e";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={
@@ -79,7 +83,8 @@ namespace OfficeTools {
             internal Verified(string root,string pin) {
                 Exe=Path.Combine(DirectoryPath(root),Names[0]);
                 try {
-                    if(!ValidDigest(pin))throw new IOException("Введите SHA-256 манифеста из проверенного отчёта CI.");
+                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta019.");
+                    pin=ApprovedManifest;
                     for(int i=0;i<Names.Length;i++)files[i]=OpenLocal(Path.Combine(DirectoryPath(root),Names[i]));
                     if(!MatchManifest(files[3],files[0],files[1],files[2],pin))
                         throw new IOException("Контрольная сумма манифеста или файла комплекта не совпадает. Запуск запрещён.");
@@ -132,7 +137,7 @@ namespace OfficeTools {
             }
         }
         internal static string Caption(ConversationState state) {
-            switch(state){case ConversationState.Absent:return "Выключено · не зарегистрировано";
+            switch(state){case ConversationState.Absent:return "Выключено · эксперимент";
                 case ConversationState.Current:return "Включено · эксперимент";
                 case ConversationState.OtherOwned:return "Прежняя/отключённая регистрация";
                 case ConversationState.Conflict:return "Конфликт регистрации";
@@ -143,35 +148,42 @@ namespace OfficeTools {
             var info=new ConversationInfo{State=ConversationState.Unverified};
             try {
                 info.AppRunning=Running();
-                if(!ValidDigest(pin)){
-                    info.Detail=(RegistrationExists()?"Регистрация обнаружена. ":"Нет обнаруженной регистрации. ")+
-                        "Для проверки и управления подтвердите SHA-256 манифеста из CI; "+Version+".";
-                }else using(var candidate=new Verified(root,pin)){
-                    info.PackageReady=true;
-                    info.State=Parse(Invoke(candidate,"status"));
-                    info.Detail=info.State==ConversationState.Conflict
-                        ?"Обнаружена чужая/системная регистрация или единая надстройка Outlook. Изменения заблокированы."
-                        :info.State==ConversationState.Error?"Ticker не подтвердил состояние или подпись комплекта."
-                        :"Явный эксперимент, отдельный от Office Link. Регистрация не подтверждает фактическую загрузку в Outlook.";
+                info.Legacy=RegistrationExists();
+                if(info.Legacy){
+                    using(var candidate=new Verified(root,pin)){
+                        info.PackageReady=true;
+                        info.State=Parse(Invoke(candidate,"status"));
+                        info.Detail=info.State==ConversationState.Conflict
+                            ?"Обнаружена чужая регистрация или единая надстройка. Сначала снимите конфликтующую регистрацию штатным способом."
+                            :"Прежнее отдельное дерево: доступно только отключение и удаление.";
+                    }
+                }else{
+                    info.State=OfficeExtensions.TreeStatus(root);
+                    info.UnifiedReady=info.State==ConversationState.Current||info.State==ConversationState.Absent;
+                    if(!info.UnifiedReady){info.Detail="Сначала установите или обновите единую надстройку Office Tools — Outlook.";return info;}
+                    info.Detail="Встроенная панель единой надстройки Outlook. Явное включение эксперимента.";
+                    using(var candidate=new Verified(root,pin))info.PackageReady=true;
                 }
-            }catch(Exception ex){info.PackageReady=false;info.State=ConversationState.Error;info.Detail=ex.Message;}
+            }catch(Exception ex){info.PackageReady=false;if(!info.UnifiedReady)info.State=ConversationState.Error;info.Detail=ex.Message;}
             if(info.AppRunning)info.Detail+=" Закройте Outlook и Mail Ticker.";
             return info;
         }
         internal static string Run(string root,string pin,ExtensionAction action) {
-            // Reverify everything after confirmation; hold the verified files through the operation.
+            var state=Inspect(root,pin);
+            if(!state.Can(action)||Running())throw new InvalidOperationException("Команда недоступна: "+state.Detail);
+            if(state.Legacy){
+                using(var verified=new Verified(root,pin)){
+                    if(action!=ExtensionAction.Remove||Running()||!RegistrationExists())throw new InvalidOperationException("Прежнее дерево можно только удалить.");
+                    int code=Invoke(verified,"remove");
+                    if(code!=0)return "Ошибка удаления отдельного дерева (код "+code+").";
+                    return !RegistrationExists()?"Прежнее дерево удалено. Установите единую надстройку Outlook.":"Ошибка контрольной проверки прежней регистрации.";
+                }
+            }
+            if(action==ExtensionAction.Remove)return OfficeExtensions.RunTree(root,false);
             using(var verified=new Verified(root,pin)){
-                var state=new ConversationInfo{PackageReady=true,State=Parse(Invoke(verified,"status")),AppRunning=Running()};
-                if(!state.Can(action))throw new InvalidOperationException("Команда недоступна: "+Caption(state.State)+". Закройте Outlook и Mail Ticker.");
-                if(Running())throw new InvalidOperationException("Сохраните работу и закройте Outlook и Mail Ticker.");
-                int code=Invoke(verified,action==ExtensionAction.Remove?"remove":"enable");
-                if(code!=0)return "Ошибка управления деревом (код "+code+"). Проверьте состояние; настройки Outlook и Office Link вручную не меняйте.";
-                var after=Parse(Invoke(verified,"status"));
-                var expected=action==ExtensionAction.Remove?ConversationState.Absent:ConversationState.Current;
-                if(after!=expected)return "Ошибка контрольной проверки: "+Caption(after)+".";
-                return action==ExtensionAction.Remove?"Эксперимент отключён; регистрация снята.":"Эксперимент включён; комплект зарегистрирован. Запустите Ticker и Outlook вручную.";
+                if(Running()||RegistrationExists())throw new InvalidOperationException("Закройте Outlook и Mail Ticker; исключите конфликт регистрации.");
+                return OfficeExtensions.RunTree(root,true);
             }
         }
     }
 }
-

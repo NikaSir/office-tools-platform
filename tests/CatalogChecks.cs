@@ -84,12 +84,15 @@ class CatalogChecks {
        "Conflict permits removing the unified add-in, not replacing the separate tree");
    var tree=new ConversationInfo{PackageReady=true,State=ConversationState.Absent};
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Tree cannot enable a separate add-in when unified host is not verified");
+   tree.UnifiedReady=true;Check(tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Explicit enable only with verified unified host");
    tree.State=ConversationState.Current;
    Check(tree.Can(ExtensionAction.Remove)&&tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Install),"Current tree actions");
    tree.AppRunning=true;Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update),"Running app gate");
    tree.AppRunning=false;tree.State=ConversationState.Conflict;
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
-   tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
+   tree.Legacy=true;tree.UnifiedReady=false;tree.State=ConversationState.OtherOwned;
+   Check(!tree.Can(ExtensionAction.Update)&&tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Install),"Old standalone tree can only be removed");
+   tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
    Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta004+"+new string('a',40))&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&

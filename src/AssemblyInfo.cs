@@ -3,7 +3,7 @@ using System.Reflection;
 [assembly: AssemblyProduct("Office Tools")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.18")]
-[assembly: AssemblyInformationalVersion("0.1.1-beta018")]
+[assembly: AssemblyFileVersion("0.1.1.19")]
+[assembly: AssemblyInformationalVersion("0.1.1-beta019")]
 
 
