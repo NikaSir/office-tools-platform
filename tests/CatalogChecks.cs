@@ -4,13 +4,28 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 
 class CatalogChecks {
  static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
  static void Reject(Action action){try{action();}catch(InvalidDataException){return;}throw new Exception("Expected rejection.");}
  static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--lifecycle-test"){
+   string token=Environment.GetEnvironmentVariable(ToolLifecycle.EnvironmentName);
+   using(var ready=EventWaitHandle.OpenExisting(ToolLifecycle.Prefix+token+".Ready"))
+   using(var stop=EventWaitHandle.OpenExisting(ToolLifecycle.Prefix+token+".Stop")){
+    ready.Set();return stop.WaitOne(15000)?0:2;
+   }
+  }
   var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
   try{
+   string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+   var channel=new ToolLifecycle();
+   var childStart=new ProcessStartInfo(exe,"--lifecycle-test"){UseShellExecute=false,CreateNoWindow=true};
+   childStart.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
+   using(var child=OwnedTool.Capture(Process.Start(childStart),exe,"Lifecycle test",channel)){
+     Check(child!=null&&child.RequestClose(),"Hidden process must confirm lifecycle shutdown");
+   }
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
    Layout.Ensure(layout);
    Check(OfficeExtensions.Classify(0,true,false)==ExtensionState.NotRegistered,"Absent extension");

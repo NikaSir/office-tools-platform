@@ -21,7 +21,7 @@ jobs:
       - name: Upload verified Launcher archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.1-beta009_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.1-beta010_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -29,7 +29,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta009-ui.png
+          path: build/Launcher-0.1.1-beta010-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -37,7 +37,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta009-profile.png
+          path: build/Launcher-0.1.1-beta010-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -45,7 +45,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta009-profile-small.png
+          path: build/Launcher-0.1.1-beta010-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -53,7 +53,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta009-entry.png
+          path: build/Launcher-0.1.1-beta010-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -61,7 +61,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta009-tray.png
+          path: build/Launcher-0.1.1-beta010-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -69,7 +69,7 @@ jobs:
       - name: Upload rendered general settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-beta009-settings.png
+          path: build/Launcher-0.1.1-beta010-settings.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -77,7 +77,7 @@ jobs:
       - name: Upload rendered extensions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-beta009-extensions.png
+          path: build/Launcher-0.1.1-beta010-extensions.png
           archive: false
           if-no-files-found: error
           retention-days: 7

@@ -110,7 +110,7 @@ namespace OfficeTools {
             animateWindows.CheckedChanged+=(s,e)=>{draft.AnimateWindows=animateWindows.Checked;animationDuration.Enabled=animateWindows.Checked;};
             animationDuration.ValueChanged+=(s,e)=>draft.AnimationDurationMs=(int)animationDuration.Value;
             closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);generalPanel.Controls.Add(closeTools,0,4);
-            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Если приложение не примет штатное закрытие или не имеет окна, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,5);
+            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Требуются совместимые версии Agenda и Mail Ticker. Если приложение не подтвердит завершение, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,5);
             general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);animateWindows.MaximumSize=new Size(width,0);closeTools.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
             closeTools.CheckedChanged+=(s,e)=>draft.CloseToolsOnExit=closeTools.Checked;
             Label outlookInfo=InfoPage(outlook,"Классический Outlook","Управление запуском, удержанием и закрытием Outlook пока не активно.\n\nНаличие Outlook: ожидает проверки.");

@@ -19,7 +19,14 @@ namespace OfficeTools {
                 if(!first) {reveal.Set();return;}
                 try {
                     OfficeTools.Layout.Ensure(OfficeTools.Layout.Root);
-                    using(var form=new Launcher(reveal,args.Contains("--minimized"))) Application.Run(form);
+                    using(var form=new Launcher(reveal,args.Contains("--minimized")))
+                    using(var context=new ApplicationContext()){
+                        form.FormClosed+=(s,e)=>context.ExitThread();
+                        EventHandler start=null;
+                        start=(s,e)=>{Application.Idle-=start;form.StartInBackground();};
+                        Application.Idle+=start;
+                        try{Application.Run(context);}finally{Application.Idle-=start;}
+                    }
                 } catch(Exception ex) {MessageBox.Show(ex.Message,"Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Error);}
                 finally {mutex.ReleaseMutex();}
             }
@@ -29,7 +36,7 @@ namespace OfficeTools {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
         readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
-        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing;
+        readonly EventWaitHandle reveal; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing; bool backgroundStarted;
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
@@ -133,13 +140,18 @@ namespace OfficeTools {
                 tray.Icon=trayIcon;tray.Text="Office Tools Launcher "+Brand.Version;tray.ContextMenuStrip=trayMenu;tray.Visible=true;tray.DoubleClick+=(sender,args)=>Reveal();
                 signal.Interval=500;signal.Tick+=(sender,args)=>{if(reveal.WaitOne(0))Reveal();};signal.Start();
                 FormClosing+=(sender,args)=>{if(!exit&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;Hide();SavePlacement(false);}};
-                Shown+=(sender,args)=>{if(minimized)Hide();var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id);};
+
             }
             probeTimer.Tick+=(sender,args)=>{probeTimer.Stop();StartProbes();};
             warmTimer.Tick+=(sender,args)=>{warmTimer.Stop();if(!disposed&&!isDemo&&extensionsWindow==null)PrepareExtensions();};
-            Shown+=(sender,args)=>{QueueAll();ScheduleProbes();RefreshRuntime();if(!isDemo){DiscoverAsync();warmTimer.Start();}};
+            if(isDemo)Shown+=(sender,args)=>StartInBackground();
             QueueAll();ResumeLayout(true);RefreshItems();
-            if(!isDemo)PreparePresentation(catalog.AnimateWindows,catalog.AnimationDurationMs);
+        }
+        internal void StartInBackground(){
+            if(backgroundStarted||disposed)return;backgroundStarted=true;
+            var handle=Handle; // create hidden UI-thread handle without calling Show
+            QueueAll();ScheduleProbes();RefreshRuntime();
+            if(!isDemo){var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id);DiscoverAsync();warmTimer.Start();}
         }
         Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new NikaSSettingsButton{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
         int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
@@ -219,9 +231,10 @@ namespace OfficeTools {
             exitRequested=true;
             if(catalog.CloseToolsOnExit&&ownedTools.Count>0){
                 var tools=ownedTools.ToArray();
-                var remaining=await Task.Run(()=>tools.Where(tool=>!tool.RequestClose()).Select(tool=>tool.Name).Distinct().ToArray());
+                var outcomes=await Task.WhenAll(tools.Select(tool=>Task.Run(()=>tool.RequestClose()?null:tool.Name)));
+                var remaining=outcomes.Where(name=>name!=null).Distinct().ToArray();
                 if(disposed)return;
-                if(remaining.Length>0)MessageBox.Show("Не завершились штатно и оставлены запущенными: "+String.Join(", ",remaining)+". Закройте их вручную при необходимости.","Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                if(remaining.Length>0)MessageBox.Show("Не подтвердили штатное завершение и оставлены запущенными (проверьте совместимость версий): "+String.Join(", ",remaining)+". Закройте их вручную при необходимости.","Office Launcher",MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
             exit=true;settingsWindow?.Close();extensionsWindow?.CloseForExit();Close();
         }

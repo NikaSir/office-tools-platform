@@ -7,6 +7,9 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using Microsoft.Win32;
+using System.Threading;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace OfficeTools {
     [DataContract] public sealed class Entry {
@@ -177,9 +180,15 @@ namespace OfficeTools {
                 p.WorkingDirectory=String.IsNullOrEmpty(e.WorkingDirectory)?Path.GetDirectoryName(target):Layout.Resolve(Root,e.WorkingDirectory);
             }
             if(e.Runtime=="desktop10-x64")RuntimeLocator.Apply(p,RuntimeLocator.Current());
-            var process=Process.Start(p);
-            if(!tracked){process?.Dispose();return null;}
-            return OwnedTool.Capture(process,target,e.Name);
+            if(!tracked){using(var process=Process.Start(p)){}return null;}
+            var channel=new ToolLifecycle();
+            try{
+                p.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
+                var process=Process.Start(p);
+                var owned=OwnedTool.Capture(process,target,e.Name,channel);
+                if(owned!=null)channel=null;
+                return owned;
+            }finally{channel?.Dispose();}
         }
         public static void SetStartup(bool enabled,string exe) {
             using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) {
@@ -216,10 +225,29 @@ namespace OfficeTools {
     }
     // Track only the process returned by direct creation of a known local Office Tools executable.
     // Never adopt an existing process, a child, Outlook, an arbitrary catalog entry or a PID alone.
+    // A private, per-launch capability. No global process lookup or window message is used.
+    internal sealed class ToolLifecycle:IDisposable {
+        internal const string EnvironmentName="OFFICE_TOOLS_LIFECYCLE_TOKEN";
+        internal const string Prefix=@"Local\OfficeTools.Lifecycle.v1.";
+        internal readonly string Token=Guid.NewGuid().ToString("N");
+        internal readonly EventWaitHandle Ready, Stop;
+        internal ToolLifecycle(){
+            var security=new EventWaitHandleSecurity();
+            using(var identity=WindowsIdentity.GetCurrent())
+                security.AddAccessRule(new EventWaitHandleAccessRule(identity.User,EventWaitHandleRights.FullControl,AccessControlType.Allow));
+            bool created;
+            Ready=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+Token+".Ready",out created,security);
+            if(!created){Ready.Dispose();throw new InvalidOperationException("Служебный канал уже существует.");}
+            try{Stop=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+Token+".Stop",out created,security);
+                if(!created){Stop.Dispose();throw new InvalidOperationException("Служебный канал уже существует.");}}
+            catch{Ready.Dispose();throw;}
+        }
+        public void Dispose(){Ready.Dispose();Stop.Dispose();}
+    }
     internal sealed class OwnedTool:IDisposable {
-        readonly Process process; readonly DateTime started; readonly string image; readonly int session;
+        readonly Process process; readonly DateTime started; readonly string image; readonly int session; readonly ToolLifecycle channel;
         internal readonly string Name;
-        OwnedTool(Process p,DateTime time,string path,int session,string name){process=p;started=time;image=path;this.session=session;Name=name;}
+        OwnedTool(Process p,DateTime time,string path,int session,string name,ToolLifecycle channel){process=p;started=time;image=path;this.session=session;Name=name;this.channel=channel;}
         internal static bool Eligible(string root,Entry entry,string target){
             if(entry==null||entry.Args==null||entry.Args.Length!=0||entry.Kind!="external-exe"||
                 !String.Equals(entry.Category,"Office Tools",StringComparison.OrdinalIgnoreCase))return false;
@@ -238,13 +266,13 @@ namespace OfficeTools {
                 return true;
             }catch{return false;}
         }
-        internal static OwnedTool Capture(Process p,string expected,string name){
+        internal static OwnedTool Capture(Process p,string expected,string name,ToolLifecycle channel){
             if(p==null)return null;
             try{
                 using(var current=Process.GetCurrentProcess()){
                     if(p.HasExited||p.SessionId!=current.SessionId||
                         !String.Equals(Path.GetFullPath(p.MainModule.FileName),Path.GetFullPath(expected),StringComparison.OrdinalIgnoreCase)){p.Dispose();return null;}
-                    return new OwnedTool(p,p.StartTime,Path.GetFullPath(expected),current.SessionId,name);
+                    return new OwnedTool(p,p.StartTime,Path.GetFullPath(expected),current.SessionId,name,channel);
                 }
             }catch{p.Dispose();return null;}
         }
@@ -253,12 +281,17 @@ namespace OfficeTools {
                 if(process.HasExited)return true;
                 if(process.StartTime!=started||process.SessionId!=session||
                     !String.Equals(Path.GetFullPath(process.MainModule.FileName),image,StringComparison.OrdinalIgnoreCase))return false;
-                process.Refresh();
-                if(process.MainWindowHandle==IntPtr.Zero||!process.CloseMainWindow())return false;
-                return process.WaitForExit(3000);
+                var deadline=Stopwatch.StartNew();
+                while(!channel.Ready.WaitOne(100)){
+                    if(process.HasExited)return true;
+                    if(deadline.ElapsedMilliseconds>=5000)return false; // legacy or independent instance
+                }
+                if(process.HasExited)return true;
+                channel.Stop.Set();
+                return process.WaitForExit(10000);
             }catch{return false;}
         }
-        public void Dispose(){process.Dispose();}
+        public void Dispose(){process.Dispose();channel.Dispose();}
     }
 
 }
