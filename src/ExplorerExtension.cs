@@ -118,13 +118,19 @@ namespace OfficeTools {
         // Values are data, not PowerShell code. Only fixed Appx cmdlets are used.
         static string Literal(string value)=>"'"+value.Replace("'","''")+"'";
         const string Query="$p=@(Get-AppxPackage -Name 'OfficeTools.SendToOutlook' -PackageTypeFilter Main -ErrorAction Stop | Where-Object {$_.Name -eq 'OfficeTools.SendToOutlook'});";
-        static string PowerShell(string command){
+        static string PowerShell(string command,bool readOnly=false){
             string script="$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);try{"+command+";exit 0}catch{[Console]::Error.WriteLine($_.Exception.Message);exit 1}";
             var start=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script))){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
             using(var process=Process.Start(start)){
                 var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
-                process.WaitForExit();Task.WaitAll(stdout,stderr);
+                if(readOnly){
+                    if(!process.WaitForExit(8000)){
+                        try{if(!process.HasExited)process.Kill();}catch(InvalidOperationException){}
+                        throw new TimeoutException("Проверка регистрации Appx заняла более 8 секунд.");
+                    }
+                    if(!Task.WaitAll(new Task[]{stdout,stderr},2000))throw new TimeoutException("Ответ Appx не получен.");
+                }else{process.WaitForExit();Task.WaitAll(stdout,stderr);}
                 if(process.ExitCode!=0)throw new IOException("Windows Appx: "+stderr.Result.Trim());
                 return stdout.Result.Trim();
             }
@@ -133,7 +139,7 @@ namespace OfficeTools {
             var info=new ExplorerInfo{Supported=Environment.Is64BitOperatingSystem&&Environment.OSVersion.Version.Build>=22000,Status="Требуется проверка"};
             if(!info.Supported){info.Detail="Нужна Windows 11 x64.";return info;}
             try{
-                var result=PowerShell(Query+"if($p.Count -gt 1){throw 'Multiple matching packages'};if($p.Count -eq 1){[Console]::WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$p[0].Publisher)));[Console]::WriteLine([string]$p[0].Version);[Console]::WriteLine([string]$p[0].PackageFullName)}");
+                var result=PowerShell(Query+"if($p.Count -gt 1){throw 'Multiple matching packages'};if($p.Count -eq 1){[Console]::WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$p[0].Publisher)));[Console]::WriteLine([string]$p[0].Version);[Console]::WriteLine([string]$p[0].PackageFullName)}",true);
                 info.Known=true;info.Status="Не зарегистрирован";
                 if(result.Length!=0){
                     string[] lines=result.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);

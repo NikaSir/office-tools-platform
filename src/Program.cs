@@ -89,7 +89,7 @@ namespace OfficeTools {
             cardMenu.Items.Add("Запустить",null,(sender,args)=>LaunchSelected());cardMenu.Items.Add("Изменить",null,(sender,args)=>Edit());cardMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());
             cardMenu.Opening+=(sender,args)=>{if(cardMenu.SourceControl is Button && cardMenu.SourceControl.Tag is Entry)selectedId=((Entry)cardMenu.SourceControl.Tag).Id;foreach(ToolStripItem item in cardMenu.Items)item.Enabled=Selected()!=null;};
             list.ContextMenuStrip=cardMenu;
-            actionsMenu.Items.Add("Компоненты",null,(sender,args)=>Components());actionsMenu.Items.Add("Импорт portable",null,(sender,args)=>Import());actionsMenu.Items.Add("Изменить запись",null,(sender,args)=>Edit());actionsMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());actionsMenu.Items.Add("Профили и автозапуск",null,(sender,args)=>ProfileSettings());actionsMenu.Items.Add(actionProfiles);
+            actionsMenu.Items.Add("Компоненты и Runtime",null,(sender,args)=>ProfileSettings(3));actionsMenu.Items.Add("Импорт portable",null,(sender,args)=>Import());actionsMenu.Items.Add("Изменить запись",null,(sender,args)=>Edit());actionsMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());actionsMenu.Items.Add("Настройки…",null,(sender,args)=>ProfileSettings());actionsMenu.Items.Add(actionProfiles);
             actionsMenu.Items.Add("Расширения…",null,(sender,args)=>Extensions());actionsMenu.Items.Add(new ToolStripSeparator());actionsMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
             actionsMenu.Opening+=(sender,args)=>{actionsMenu.Items[2].Enabled=Selected()!=null;actionsMenu.Items[3].Enabled=Selected()!=null;};
             Brand.Apply(this);Brand.ButtonStyle(add,true);StyleTabs();
@@ -98,9 +98,9 @@ namespace OfficeTools {
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(trayProfiles);
             trayMenu.Items.Add("Обновить список",null,(sender,args)=>{Discover();RefreshItems();});
-            trayMenu.Items.Add("Компоненты…",null,(sender,args)=>WithWindow(Components));trayMenu.Items.Add("Расширения…",null,(sender,args)=>WithWindow(Extensions));
+            trayMenu.Items.Add("Компоненты…",null,(sender,args)=>WithWindow(()=>ProfileSettings(3)));trayMenu.Items.Add("Расширения…",null,(sender,args)=>WithWindow(Extensions));
             trayMenu.Items.Add(new ToolStripSeparator());
-            trayMenu.Items.Add("Настройки…",null,(sender,args)=>WithWindow(ProfileSettings));
+            trayMenu.Items.Add("Настройки…",null,(sender,args)=>WithWindow(()=>ProfileSettings()));
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Выход",null,(sender,args)=>{exit=true;Close();});
             search.TextChanged+=(sender,args)=>{page=0;RefreshItems();};
@@ -120,7 +120,7 @@ namespace OfficeTools {
         int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
         void StyleTabs(){foreach(var tab in filters){Brand.ButtonStyle(tab,false);var selected=String.Equals((string)tab.Tag,filter);if(tab is NikaSSettingsButton styled){styled.SelectedTab=selected;styled.Invalidate();}tab.AccessibleName=tab.Text+(selected?" (выбрано)":"");}}
         void Extensions(){using(var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo))dialog.ShowDialog(this);}
-        void WithWindow(Action action){Reveal();action();}
+        void WithWindow(Action action){Show();WindowState=FormWindowState.Normal;Activate();action();}
         internal ContextMenuStrip TrayMenuForChecks {get{return trayMenu;}}
         void SwitchView(){tableMode=!tableMode;list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();viewButton.Text=tableMode?"Карточки":"Таблица";RefreshItems();}
         void Reveal(){if(!isDemo)Discover();Show();WindowState=FormWindowState.Normal;Activate();RefreshItems();}
@@ -197,14 +197,14 @@ namespace OfficeTools {
             finally{profileRunning=false;if(!disposed)RebuildProfileMenus();}
         }
         static bool ReadStartup(){try{return Store.StartupEnabled();}catch(UnauthorizedAccessException){return false;}catch(System.Security.SecurityException){return false;}catch(IOException){return false;}}
-        void ProfileSettings(){
+        void ProfileSettings(int initialTab=0){
             if(profileRunning||profileEditing)return;
             startupConfigured=ReadStartup();profileEditing=true;
             try{using(var d=new ProfileDialog(catalog,startupConfigured,brandIcon,!isDemo,(draft,start)=>{
                 var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;
                 Store.SaveProfiles(file,next,start,Application.ExecutablePath);
                 catalog=next;startupConfigured=start;
-            })){
+            },initialTab)){
                 if(d.ShowDialog(this)!=DialogResult.OK)return;
                 ReloadCategories();RefreshItems();
             }}finally{profileEditing=false;}

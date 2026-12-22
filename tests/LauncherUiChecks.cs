@@ -59,7 +59,7 @@ namespace OfficeTools {
             Rectangle InBody(Control c)=>body.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
             Check(InBody(auto).Bottom<=body.ClientSize.Height&&InBody(status).Bottom<=body.ClientSize.Height-body.Padding.Bottom+2,"Profile controls clipped by body");
             Check(InBody(auto).Bottom<=InBody(status).Top&&InBody(members).Bottom<InBody(auto).Top,"Profile controls overlap");
-            Check(members.Height>=70&&viewport.Bottom<=footer.Top,"Profile list or footer overlaps");
+            Check(members.Height>=70&&viewport.RectangleToScreen(viewport.ClientRectangle).Bottom<=footer.RectangleToScreen(footer.ClientRectangle).Top,"Profile list or footer overlaps");
             Check(footer.Bottom<=profile.ClientSize.Height,"Footer clipped");
             Check(Screen.FromControl(profile).WorkingArea.Contains(profile.Bounds),"Profile window overlaps taskbar or monitor boundary");
         }
@@ -95,13 +95,13 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta004-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta005-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta004","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta005","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -113,6 +113,24 @@ namespace OfficeTools {
                         Find<Button>(extensions,"RefreshExtensions").PerformClick();Pump();
                         Check(extensionsList.Items.Count==4,"Refresh lost extension entries");
                         Capture(extensions,prefix+"extensions.png");extensions.Close();
+                    }
+                    // Slow read-only extension probe must not block first paint or closing.
+                    using(var gate=new ManualResetEvent(false))
+                    using(var started=new ManualResetEvent(false))
+                    using(var finished=new ManualResetEvent(false))
+                    using(var slow=new ExtensionsDialog(null,form.Icon,false,
+                        spec=>{started.Set();try{gate.WaitOne(5000);return new ExtensionInfo{State=ExtensionState.Unknown};}finally{finished.Set();}},
+                        ()=>new ExplorerInfo{Known=false,Status="Требуется проверка"},
+                        pin=>new ConversationInfo{State=ConversationState.Unverified})){
+                        try{
+                            var clock=System.Diagnostics.Stopwatch.StartNew();
+                            slow.Show(form);Pump();
+                            Check(clock.ElapsedMilliseconds<2500,"Slow probe blocked rendering");
+                            Check(slow.Visible&&Find<ListView>(slow,"ExtensionList").Items.Count==4,"Immediate placeholders missing");
+                            Check(started.WaitOne(2000),"Background probe was not scheduled");
+                            Check(!Find<Button>(slow,"InstallExtension").Enabled&&!Find<Button>(slow,"RefreshExtensions").Enabled,"Commands available during probe");
+                            slow.Close();Pump();Check(!slow.Visible,"Cannot close while reading status");
+                        }finally{gate.Set();finished.WaitOne(2000);Pump();}
                     }
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);
@@ -131,6 +149,9 @@ namespace OfficeTools {
                         Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
                         Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
+                        var tabs=Find<TabControl>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
+                        foreach(var page in new[]{0,2,3,1}){tabs.SelectedIndex=page;Pump();}
+                        Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
                         profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);

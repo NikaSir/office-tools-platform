@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 namespace OfficeTools {
     internal static class DialogChrome {
@@ -41,9 +42,9 @@ namespace OfficeTools {
         }
         internal Catalog Result{get{return draft;}}
         internal bool Startup{get{return startup.Checked;}}
-        internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null){
+        internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null,int initialTab=1){
             draft=original.Copy();
-            Text="Профили и автозапуск";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
+            Text="Настройки";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
             // The scroll viewport owns all content. Only the application list grows; footer is outside it.
             // At small monitor heights the entire body can scroll, never clip the last combo box.
@@ -86,7 +87,39 @@ namespace OfficeTools {
             body.Controls.Add(bottom,0,2);viewport.Controls.Add(body);
             var cancel=new NikaSSettingsButton{Text="Отмена",DialogResult=DialogResult.Cancel};
             var ok=new NikaSSettingsButton{Name="SaveProfiles",Text="Сохранить"};
-            Controls.Add(viewport);Controls.Add(DialogChrome.Footer(ok,cancel));CancelButton=cancel;AcceptButton=ok;
+            var tabs=new TabControl{Name="SettingsTabs",Dock=DockStyle.Fill};
+            var general=new TabPage("Общие"){BackColor=Color.White};
+            var profiles=new TabPage("Профили и автозапуск"){BackColor=Color.White};
+            var outlook=new TabPage("Microsoft Outlook"){BackColor=Color.White};
+            var components=new TabPage("Компоненты и Runtime"){BackColor=Color.White};
+            tabs.TabPages.AddRange(new[]{general,profiles,outlook,components});
+            profiles.Controls.Add(viewport);
+            InfoPage(general,"Office Tools Launcher","Версия "+Brand.Version+"\nПриложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count);
+            Label outlookInfo=InfoPage(outlook,"Классический Outlook","Управление запуском, удержанием и закрытием Outlook пока не активно.\n\nНаличие Outlook: ожидает проверки.");
+            Label runtimeInfo=InfoPage(components,"Среда выполнения","Launcher использует .NET Framework 4.8.\nDesktop Runtime 10 x64: ожидает проверки.");
+            bool outlookChecked=false,runtimeChecked=false;
+            async void CheckSelected(){
+                if(tabs.SelectedIndex==2&&!outlookChecked){
+                    outlookChecked=true;
+                    outlookInfo.Text="Управление Outlook пока не активно.\n\nПроверка установленного Outlook…";
+                    string status;
+                    try{status=remember?await Task.Run(()=>OfficeDiscovery.FindClassicOutlook()==null?"Классический Outlook не обнаружен":"Классический Outlook обнаружен"):"Демонстрационный режим";}
+                    catch(Exception){status="Не удалось проверить наличие Outlook";}
+                    if(!IsDisposed&&!Disposing)outlookInfo.Text="Управление запуском, удержанием и закрытием Outlook пока не активно.\nБудет доступно после приёмки совместимых клиентов.\n\n"+status;
+                }
+                if(tabs.SelectedIndex==3&&!runtimeChecked){
+                    runtimeChecked=true;
+                    runtimeInfo.Text="Launcher использует .NET Framework 4.8.\nПроверка Desktop Runtime 10 x64…";
+                    string status;
+                    try{status=remember?await Task.Run(()=>{var rt=RuntimeLocator.Current();return rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption+"\n"+rt.Root;}):"Демонстрационный режим";}
+                    catch(Exception){status="Не удалось проверить Desktop Runtime";}
+                    if(!IsDisposed&&!Disposing)runtimeInfo.Text="Launcher использует .NET Framework 4.8.\n\n"+status+"\n\nDesktop Runtime устанавливается отдельным пакетом.";
+                }
+            }
+            tabs.SelectedIndex=Math.Max(0,Math.Min(3,initialTab));
+            tabs.SelectedIndexChanged+=(s,e)=>CheckSelected();
+            Shown+=(s,e)=>CheckSelected();
+            Controls.Add(tabs);Controls.Add(DialogChrome.Footer(ok,cancel));CancelButton=cancel;AcceptButton=ok;
             bool sizing=false;
             void FitBody(){
                 if(sizing||viewport.ClientSize.Width<=0)return;sizing=true;
@@ -117,6 +150,15 @@ namespace OfficeTools {
             RebuildProfiles(draft.AutoStartProfileId??draft.Profiles.FirstOrDefault()?.Id);
             InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
             if(remember)RememberPlacement("profiles-window.txt");
+        }
+        static Label InfoPage(TabPage page,string heading,string value){
+            var panel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(22,16,22,18)};
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            panel.Controls.Add(new Label{Text=heading,AutoSize=true,Font=new Font("Segoe UI Semibold",12)},0,0);
+            var label=new Label{Text=value,AutoSize=true,Margin=new Padding(0,12,0,0)};
+            panel.Controls.Add(label,0,1);page.AutoScroll=true;page.Controls.Add(panel);
+            page.SizeChanged+=(s,e)=>label.MaximumSize=new Size(Math.Max(100,page.ClientSize.Width-48),0);
+            return label;
         }
         internal void FitWorkArea(){
             var area=Screen.FromControl(this).WorkingArea;
