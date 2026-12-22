@@ -56,7 +56,7 @@ namespace OfficeTools {
         readonly System.Windows.Forms.Timer outlookTimer=new System.Windows.Forms.Timer{Interval=3000};
         readonly ToolStripMenuItem outlookState=new ToolStripMenuItem("Outlook: управление выключено"){Enabled=false};
         readonly ToolStripMenuItem outlookPause=new ToolStripMenuItem("Пауза удержания Outlook"){Enabled=false};
-        OutlookManager outlookManager;bool outlookBusy;
+        OutlookManager outlookManager;bool outlookBusy,outlookOpenPending;string[] profileRequiredClients=new string[0];
         Catalog renderedCatalog,menuCatalog;
         string renderedKey;
         int renderCount;
@@ -132,7 +132,7 @@ namespace OfficeTools {
             trayMenu.Items.Add(trayProfiles);
             trayMenu.Items.Add("Открыть Outlook",null,async(s,e)=>await OpenOutlook());
             trayMenu.Items.Add(outlookPause);trayMenu.Items.Add(outlookState);
-            outlookPause.Click+=(s,e)=>{if(outlookManager!=null&&!outlookBusy){outlookManager.TogglePause();outlookPause.Text=outlookManager.Paused?"Возобновить удержание Outlook":"Пауза удержания Outlook";}};
+            outlookPause.Click+=(s,e)=>{if(outlookManager!=null&&!outlookBusy&&!outlookOpenPending){outlookManager.TogglePause();UpdateOutlookMenu(outlookManager.Paused?"Удержание Outlook приостановлено":"Удержание Outlook возобновлено");}};
             outlookTimer.Tick+=async(s,e)=>await OutlookTick();
             trayMenu.Items.Add("Обновить список",null,(sender,args)=>RefreshCatalog());
             trayMenu.Items.Add("Компоненты…",null,(sender,args)=>ProfileSettings(3));trayMenu.Items.Add("Расширения…",null,(sender,args)=>Extensions());
@@ -160,8 +160,8 @@ namespace OfficeTools {
             var handle=Handle; // create hidden UI-thread handle without calling Show
             QueueAll();ScheduleProbes();RefreshRuntime();
             if(!isDemo){
-                string outlookStatus;outlookManager=OutlookManager.TryAcquire(catalog,out outlookStatus);outlookState.Text=outlookStatus;
-                outlookPause.Enabled=outlookManager!=null;if(outlookManager!=null)outlookTimer.Start();
+                string outlookStatus;outlookManager=OutlookManager.TryAcquire(catalog,out outlookStatus);UpdateOutlookMenu(outlookStatus);
+                if(outlookManager!=null)outlookTimer.Start();
                 var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id);DiscoverAsync();warmTimer.Start();
             }
         }
@@ -233,27 +233,56 @@ namespace OfficeTools {
                 });
             });
         }
+        void UpdateOutlookMenu(string state=null){
+            if(disposed||IsDisposed)return;
+            if(state!=null){
+                outlookState.ToolTipText=state;
+                string text=state.Replace('\r',' ').Replace('\n',' ');
+                outlookState.Text=text.Length>115?text.Substring(0,112)+"…":text;
+            }
+            outlookPause.Text=outlookManager?.PauseCaption??"Пауза удержания Outlook";
+            outlookPause.Enabled=outlookManager!=null&&!outlookBusy&&!outlookOpenPending&&!exitRequested;
+        }
         async Task OutlookTick(){
-            if(outlookManager==null||outlookBusy||exitRequested||profileRunning||launchInFlight!=0)return;
-            outlookBusy=true;
-            try{var tools=ownedTools.ToArray();var state=await Task.Run(()=>OutlookManager.TickerCompatible(tools)?outlookManager.Tick():"Управление Outlook приостановлено: неподтверждённый Ticker");if(!disposed)outlookState.Text=state;}
-            catch(Exception ex){if(!disposed)outlookState.Text="Outlook: "+ex.Message;}
-            finally{outlookBusy=false;}
+            if(outlookManager==null||outlookBusy||outlookOpenPending||exitRequested||profileRunning||launchInFlight!=0)return;
+            outlookBusy=true;UpdateOutlookMenu();
+            try{
+                var tools=ownedTools.ToArray();var required=profileRequiredClients.ToArray();
+                var state=await Task.Run(()=>OutlookManager.ClientsReady(tools,required)?outlookManager.Tick():"Outlook: ожидание готовности Agenda/Ticker");
+                UpdateOutlookMenu(state);
+            }
+            catch(Exception ex){UpdateOutlookMenu("Outlook: "+ex.Message);}
+            finally{outlookBusy=false;UpdateOutlookMenu();}
         }
         async Task OpenOutlook(){
-            if(isDemo||outlookBusy||exitRequested)return;
-            if(catalog.ManageOutlook&&outlookManager==null){MessageBox.Show(outlookState.Text,"Office Launcher");return;}
-            outlookBusy=true;
-            try{var tools=ownedTools.ToArray();var state=await Task.Run(()=>{if(outlookManager!=null){if(!OutlookManager.TickerCompatible(tools))return "Управление Outlook приостановлено: неподтверждённый Ticker";return outlookManager.Open();}using(var process=new OutlookLifecycle().Launch(true,false)){}return "Команда открытия Outlook передана";});if(!disposed)outlookState.Text=state;}
-            catch(Exception ex){if(!disposed)MessageBox.Show(ex.Message,"Office Launcher");}
-            finally{outlookBusy=false;}
+            if(isDemo||exitRequested||outlookOpenPending)return;
+            if(catalog.ManageOutlook&&outlookManager==null){MessageBox.Show(String.IsNullOrEmpty(outlookState.ToolTipText)?outlookState.Text:outlookState.ToolTipText,"Office Launcher");return;}
+            outlookOpenPending=true;UpdateOutlookMenu();
+            bool acquired=false;
+            try{
+                var wait=System.Diagnostics.Stopwatch.StartNew();
+                while(outlookBusy&&wait.ElapsedMilliseconds<5000)await Task.Delay(100);
+                if(outlookBusy||disposed||exitRequested){UpdateOutlookMenu("Outlook: другая операция ещё выполняется");return;}
+                outlookBusy=true;acquired=true;UpdateOutlookMenu("Outlook: проверка готовности приложений");
+                var tools=ownedTools.ToArray();var required=profileRequiredClients.ToArray();
+                var state=await Task.Run(()=>{
+                    if(outlookManager!=null){
+                        if(!OutlookManager.WaitForClients(tools,required,8000))return "Outlook не запущен: Agenda/Ticker не подтвердили готовность; повторите открытие после запуска приложений.";
+                        return outlookManager.Open();
+                    }
+                    using(var process=new OutlookLifecycle().Launch(true,false)){}return "Outlook: команда открытия передана";
+                });
+                UpdateOutlookMenu(state);
+            }
+            catch(Exception ex){if(!disposed)MessageBox.Show(ex.Message,"Office Launcher");UpdateOutlookMenu("Outlook: "+ex.Message);}
+            finally{if(acquired)outlookBusy=false;outlookOpenPending=false;UpdateOutlookMenu();}
         }
         async void RequestExit(){
             if(exitRequested)return;
             if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){
                 ActivateWindow(extensionsWindow);MessageBox.Show(extensionsWindow,"Дождитесь завершения операции над расширением.","Office Launcher");return;
             }
-            if(importing||profileRunning||launchInFlight!=0||outlookBusy){MessageBox.Show("Дождитесь завершения запуска или импорта.","Office Launcher");return;}
+            if(importing||profileRunning||launchInFlight!=0||outlookBusy||outlookOpenPending){MessageBox.Show("Дождитесь завершения запуска или импорта.","Office Launcher");return;}
             if(settingsWindow!=null&&!settingsWindow.IsDisposed&&MessageBox.Show(settingsWindow,"Закрыть Launcher? Несохранённые настройки будут отменены.","Office Launcher",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
             exitRequested=true;outlookTimer.Stop();
             if(catalog.CloseToolsOnExit&&ownedTools.Count>0){
@@ -374,7 +403,7 @@ namespace OfficeTools {
                 try{var e=await Task.Run(()=>Portable.Import(path,choice==DialogResult.Yes,Path.GetFileNameWithoutExtension(path),"Portable"));var next=Copy();next.Entries.Add(e);if(!Commit(next))MessageBox.Show(this,"Копия сохранена в "+Path.GetDirectoryName(OfficeTools.Layout.Resolve(Store.Root,e.Target))+", запись не добавлена.");}catch(Exception ex){Error(ex);}finally{importing=false;}
             }
         }
-        async Task RunOne(Entry e){if(exitRequested)return;if(e.Kind=="external-exe"&&String.Equals(Path.GetFileName(e.Target),"OUTLOOK.EXE",StringComparison.OrdinalIgnoreCase)){await OpenOutlook();return;}if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{var owned=await Task.Run(()=>Store.LaunchTracked(e));if(disposed){owned?.Dispose();return;}if(owned!=null)ownedTools.Add(owned);status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
+        async Task RunOne(Entry e){if(exitRequested)return;if(OutlookManager.IsOutlookEntry(e)){await OpenOutlook();return;}if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{var owned=await Task.Run(()=>Store.LaunchTracked(e));if(disposed){owned?.Dispose();return;}if(owned!=null)ownedTools.Add(owned);status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
         async void LaunchSelected(){var e=Selected();if(e==null)return;if(e.Kind=="shortcut"&&MessageBox.Show(this,"Открыть ярлык "+e.Target+"? Проверьте назначение ярлыка в свойствах Windows.","Открытие ярлыка",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RunOne(e);}
         void RebuildProfileMenus(){
             foreach(var menu in new[]{trayProfiles,actionProfiles}){
@@ -391,6 +420,7 @@ namespace OfficeTools {
             if(profileRunning||exitRequested)return;
             if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}
             var entries=catalog.LaunchEntries(id);if(entries.Length==0)return;
+            if(outlookManager!=null){profileRequiredClients=OutlookManager.RequiredClients(entries);entries=OutlookManager.OrderProfile(entries);}
             profileRunning=true;trayProfiles.Enabled=actionProfiles.Enabled=false;
             try{foreach(var e in entries){await RunOne(e);await Task.Delay(350);}}
             finally{profileRunning=false;if(!disposed)RebuildProfileMenus();}

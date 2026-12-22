@@ -35,12 +35,13 @@ class CatalogChecks {
    var entryOutlook=new Entry{Kind="external-exe",Target=@"C:\Office\OUTLOOK.EXE"};
    var orderAgenda=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeAgenda.exe"};
    var orderTicker=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeMailTicker.exe"};
-   var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,orderAgenda,orderTicker}});
+   var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,orderAgenda,orderTicker,entryOutlook}});
    Check(arranged.SequenceEqual(new[]{orderAgenda,orderTicker,entryOutlook}),"Outlook must be last while preserving client order");
    var policy=new OutlookRetryPolicy(true);var now=DateTime.UtcNow;
    Check(policy.ShouldLaunch(false,false,false,false,now)&&!policy.ShouldLaunch(false,false,false,false,now.AddSeconds(1)),"Outlook startup and backoff");
    Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Outlook hold after observed running");
    Check(!policy.ShouldLaunch(false,true,false,true,now.AddMinutes(2)),"Outlook pause");
+   Check(policy.WaitingStatus(now.AddSeconds(4)).Contains("повтор"),"Retry diagnostic must show countdown");
    Check(OutlookRetryPolicy.ConfirmedCrash(unchecked((int)0xc0000005))&&!OutlookRetryPolicy.ConfirmedCrash(1)&&!OutlookRetryPolicy.ConfirmedCrash(0),"Crash must be confirmed");
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
    Layout.Ensure(layout);

@@ -282,6 +282,7 @@ namespace OfficeTools {
                 }
             }catch{p.Dispose();return null;}
         }
+        internal bool ReadyForPath(string path){try{return String.Equals(Path.GetFullPath(path),image,StringComparison.OrdinalIgnoreCase)&&OwnsReadyProcess(process.Id);}catch{return false;}}
         internal bool OwnsReadyProcess(int pid){try{return channel.Ready.WaitOne(0)&&!process.HasExited&&process.Id==pid&&process.StartTime==started&&process.SessionId==session;}catch{return false;}}
         internal bool RequestClose(){
             try{

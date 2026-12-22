@@ -31,6 +31,29 @@ namespace OfficeTools {
                 finally{foreach(var p in list)p.Dispose();}
             }return true;
         }
+        internal static bool IsOutlookEntry(Entry entry){
+            return entry!=null&&entry.Kind=="external-exe"&&String.Equals(Path.GetFileName(entry.Target),"OUTLOOK.EXE",StringComparison.OrdinalIgnoreCase);
+        }
+        internal static Entry[] OrderProfile(Entry[] entries){
+            return entries.Where(e=>!IsOutlookEntry(e)).Concat(entries.Where(IsOutlookEntry).Take(1)).ToArray();
+        }
+        internal static string[] RequiredClients(Entry[] entries){
+            return entries.Where(e=>e.Kind=="external-exe"&&String.Equals(e.Category,"Office Tools",StringComparison.OrdinalIgnoreCase)&&
+                (String.Equals(Path.GetFileName(e.Target),"OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)||
+                 String.Equals(Path.GetFileName(e.Target),"OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase)))
+                .Select(e=>Layout.Resolve(Store.Root,e.Target)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        internal static bool ClientsReady(OwnedTool[] tools,string[] required){
+            return required.All(path=>tools.Any(t=>t.ReadyForPath(path)))&&TickerCompatible(tools);
+        }
+        internal static bool WaitForClients(OwnedTool[] tools,string[] required,int milliseconds){
+            var clock=Stopwatch.StartNew();
+            do{
+                if(ClientsReady(tools,required))return true;
+                if(clock.ElapsedMilliseconds>=milliseconds)return false;
+                Thread.Sleep(Math.Min(100,Math.Max(1,milliseconds-(int)clock.ElapsedMilliseconds)));
+            }while(true);
+        }
         internal static OutlookManager TryAcquire(Catalog config,out string status){
             status="Управление выключено";if(!config.ManageOutlook)return null;
             try{
@@ -62,24 +85,30 @@ namespace OfficeTools {
             }catch{p.Dispose();}
         }
         internal string Open(){
-            Paused=false;var p=lifecycle.Launch(true,false);Adopt(p);return "Команда открытия Outlook передана";
+            var p=lifecycle.Launch(true,false);Adopt(p);Paused=false;policy.Reset();return "Outlook: команда открытия передана";
         }
+        internal string PauseCaption=>Paused?"Возобновить удержание Outlook":"Пауза удержания Outlook";
         internal void TogglePause(){Paused=!Paused;if(!Paused)policy.Reset();}
         internal string Tick(){
             bool crash=false;
             if(owned!=null&&owned.HasExited){crash=OutlookRetryPolicy.ConfirmedCrash(owned.ExitCode);owned.Dispose();owned=null;}
             bool running=lifecycle.IsRunning();
             if(policy.ShouldLaunch(running,settings.HoldOutlook,settings.RecoverOutlook&&crash,Paused,DateTime.UtcNow)){
-                try{Adopt(lifecycle.Launch(false,settings.MinimizeOutlook));}
+                try{Adopt(lifecycle.Launch(false,settings.MinimizeOutlook));return "Outlook: команда запуска передана, ожидание процесса";}
                 catch(Exception ex){return "Не удалось запустить Outlook: "+ex.Message;}
             }
-            return Paused?"Удержание Outlook приостановлено":running?"Outlook работает":"Outlook не запущен";
+            if(Paused)return running?"Outlook работает; удержание на паузе":"Outlook не запущен; удержание на паузе";
+            if(running)return owned!=null&&!owned.HasExited?"Outlook работает (собственный экземпляр)":"Outlook работает (внешний экземпляр)";
+            return policy.WaitingStatus(DateTime.UtcNow)??"Outlook не запущен";
         }
         internal string Close(){
-            if(!settings.CloseOutlook||owned==null||owned.HasExited)return null;
+            if(!settings.CloseOutlook)return null;
+            if(owned==null||owned.HasExited)return lifecycle.IsRunning()?"Outlook оставлен запущенным: внешний экземпляр, не запущенный Launcher.":null;
             if(ClientsRunning())return "Outlook оставлен запущенным: приложения Tools ещё работают.";
             var result=lifecycle.CloseOwned(owned,started,image);
-            return result==OutlookCloseResult.Closed||result==OutlookCloseResult.NotRunning?null:"Outlook оставлен запущенным. Проверьте открытые окна и запросы сохранения.";
+            if(result==OutlookCloseResult.Closed||result==OutlookCloseResult.NotRunning)return null;
+            if(result==OutlookCloseResult.TimedOut)return "Outlook оставлен запущенным: штатное завершение не подтверждено за отведённое время.";
+            return "Outlook оставлен запущенным: безопасное закрытие не подтверждено. Проверьте запросы сохранения или диалог Outlook.";
         }
         public void Dispose(){owned?.Dispose();owner.Dispose();}
     }
@@ -89,6 +118,7 @@ namespace OfficeTools {
         internal OutlookRetryPolicy(bool startup){this.startup=startup;}
         internal static bool ConfirmedCrash(int code){return code==unchecked((int)0xc0000005)||code==unchecked((int)0xc0000409)||code==unchecked((int)0xc000001d);}
         internal void Reset(){attempts=0;next=DateTime.MinValue;}
+        internal string WaitingStatus(DateTime now){if(attempts>=3)return "Outlook: исчерпан лимит автоматических попыток; откройте вручную";if(attempts>0&&next>now)return "Outlook: повтор через "+Math.Ceiling((next-now).TotalSeconds)+" с";return null;}
         internal bool ShouldLaunch(bool running,bool hold,bool crash,bool paused,DateTime now){
             if(running){startup=false;armed=true;crashPending=false;Reset();return false;}
             if(crash)crashPending=true;
