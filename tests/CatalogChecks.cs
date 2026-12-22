@@ -128,10 +128,10 @@ class CatalogChecks {
    Store.Save(v1,migrated);var saved=Store.Load(v1);
    Check(saved.Profiles.Count==2&&saved.LaunchEntries(next.Id).Single().Id==a.Id&&saved.AutoStartProfileId==next.Id,"Multiple profiles roundtrip");
    Check(saved.StartupProfile(true,true)==next.Id&&saved.StartupProfile(false,true)==null&&saved.StartupProfile(true,false)==null,"Startup launches only selected profile when enabled");
-   Check(!saved.CloseToolsOnExit&&saved.LaunchProfileId==null,"Legacy settings must be opt-in");
-   saved.LaunchProfileId=next.Id;saved.CloseToolsOnExit=true;Store.Save(v1,saved);saved=Store.Load(v1);
+   Check(!saved.CloseToolsOnExit&&!saved.AnimateWindows&&saved.LaunchProfileId==null,"Legacy settings must be opt-in");
+   saved.LaunchProfileId=next.Id;saved.CloseToolsOnExit=true;saved.AnimateWindows=true;Store.Save(v1,saved);saved=Store.Load(v1);
    Check(saved.CloseToolsOnExit&&saved.StartupProfile(false,false)==next.Id&&saved.StartupProfile(true,false)==null,"Independent manual startup and close opt-in roundtrip");
-   Check(saved.Copy().LaunchProfileId==next.Id&&saved.Copy().CloseToolsOnExit,"Copied catalog lost lifecycle settings");
+   Check(saved.Copy().LaunchProfileId==next.Id&&saved.Copy().CloseToolsOnExit&&saved.Copy().AnimateWindows&&saved.AnimateWindows,"Copied catalog lost lifecycle or animation settings");
    Check(!OwnedTool.Eligible(Store.Root,new Entry{Category="MSOffice",Target="C:/OUTLOOK.EXE"},"C:/OUTLOOK.EXE"),"Outlook must not be managed");
    saved.Profiles[1].EntryIds.Clear();Check(saved.StartupProfile(true,true)==null,"Empty startup profile is ignored");saved.Profiles[1].EntryIds.Add(a.Id);
    Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Original migration backup");

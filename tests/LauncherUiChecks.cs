@@ -12,6 +12,7 @@ namespace OfficeTools {
         static T Find<T>(Control c,string name) where T:Control{return (T)c.Controls.Find(name,true).Single();}
         static Entry Item(string id,string name,string path,string category){return new Entry{Id=Guid.NewGuid().ToString("N"),Name=name,Target=path,Category=category,Kind="external-exe"};}
         static void Pump(){Application.DoEvents();}
+        static void WaitForPresentation(NikaSWindow window){var clock=System.Diagnostics.Stopwatch.StartNew();while(window.IsPresentationPending&&clock.ElapsedMilliseconds<2500){Pump();Thread.Sleep(10);}Pump();Check(!window.IsPresentationPending&&Math.Abs(window.Opacity-1)<0.001,"Prepared window did not become fully visible");}
         static void Capture(Control control,string path){
             Pump();Thread.Sleep(120);Pump();
             using(var image=new Bitmap(control.Width,control.Height)){
@@ -77,7 +78,7 @@ namespace OfficeTools {
                 var second=new LaunchProfile{Name="Совещания",EntryIds=new List<string>{catalog.Entries[0].Id,catalog.Entries[4].Id}};catalog.Profiles.Add(second);catalog.AutoStartProfileId=catalog.Profiles[0].Id;
                 using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
                 using(var form=new Launcher(signal,false,catalog)){
-                    form.Text="Office Tools Launcher — демонстрационный каталог";form.Show();Pump();CheckWindowStyle(form);
+                    form.Text="Office Tools Launcher — демонстрационный каталог";form.ShowPrepared(false);WaitForPresentation(form);Check(form.PresentationCount==1,"Main prepared presentation missing");CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
                     Cards(cards,3);Check(cards.Visible&&!list.Visible,"Default view is not cards");
                     Check(Walk(form).OfType<Button>().Single(b=>b.Text=="Office Tools").AccessibleName.Contains("выбрано"),"Default category is not Office Tools");
@@ -97,13 +98,13 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta007-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta008-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta007","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta008","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -155,7 +156,7 @@ namespace OfficeTools {
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         var tabs=Find<TabControl>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
                         foreach(var page in new[]{0,2,3,1}){tabs.SelectedIndex=page;Pump();}
-                        tabs.SelectedIndex=0;Pump();Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.LaunchProfileId==second.Id,"Lifecycle draft lost on tab exchange");
+                        tabs.SelectedIndex=0;Pump();Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;Find<CheckBox>(profile,"AnimateWindows").Checked=true;Capture(profile,prefix+"settings.png");tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.AnimateWindows&&profile.Result.LaunchProfileId==second.Id,"Lifecycle/animation draft lost on tab exchange");
                         Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
@@ -178,25 +179,32 @@ namespace OfficeTools {
                     var openExtensions=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Расширения…");
                     var openMain=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Открыть Launcher");
                     form.Hide();Pump();openSettings.PerformClick();Pump();
-                    var detached=form.SettingsForChecks;Check(detached!=null&&detached.Visible&&!form.Visible&&detached.Owner==null,"Settings exposed the main form");
+                    var detached=form.SettingsForChecks;Check(detached!=null&&detached.Visible&&!form.Visible&&detached.Owner==null,"Settings exposed the main form");WaitForPresentation(detached);Check(detached.PresentationCount==1,"Settings prepared presentation missing");
                     openSettings.PerformClick();Pump();Check(ReferenceEquals(detached,form.SettingsForChecks),"Duplicate settings window");
                     for(int i=0;i<20&&!Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим");i++){Pump();Thread.Sleep(10);}
                     Check(Find<Label>(detached,"OutlookInfo").Text.Contains("Демонстрационный режим")&&Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим"),"Hidden settings diagnostics were not warmed");
                     openExtensions.PerformClick();Pump();var ext=form.ExtensionsForChecks;
-                    Check(ext!=null&&ext.Visible&&!form.Visible&&ext.Owner==null,"Extensions exposed the main form");
+                    Check(ext!=null&&ext.Visible&&!form.Visible&&ext.Owner==null,"Extensions exposed the main form");WaitForPresentation(ext);Check(ext.PresentationCount==1,"Extensions prepared presentation missing");
                     openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks),"Duplicate extensions window");
                     Find<Button>(ext,"CloseExtensions").PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks)&&!ext.Visible&&!form.Visible,"Closing extensions must hide without exposing main");
-                    openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks)&&ext.Visible,"Repeated open recreated extension window");
+                    openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks)&&ext.Visible,"Repeated open recreated extension window");WaitForPresentation(ext);Check(ext.PresentationCount==2,"Reopened extension skipped prepared presentation");
                     Find<Button>(ext,"CloseExtensions").PerformClick();Pump();
                     Find<Button>(detached,"CancelSettings").PerformClick();Pump();Check(form.SettingsForChecks==null&&!form.Visible,"Closing settings exposed main");
                     openMain.PerformClick();Pump();Cards(cards,3);Check(form.Visible,"Main could not reopen");
                     int renderCount=form.RenderCountForChecks;var firstCard=cards.Controls[0];
-                    form.Hide();var watch=System.Diagnostics.Stopwatch.StartNew();openMain.PerformClick();Pump();watch.Stop();
+                    form.Hide();var watch=System.Diagnostics.Stopwatch.StartNew();openMain.PerformClick();WaitForPresentation(form);watch.Stop();
                     Check(ReferenceEquals(firstCard,cards.Controls[0])&&renderCount==form.RenderCountForChecks,"Warm reveal rebuilt unchanged cards");
                     Console.WriteLine("Warm main reveal with unchanged controls: "+watch.ElapsedMilliseconds+" ms (CI only)");
                     toggle.PerformClick();Pump();Walk(form).OfType<Button>().Single(b=>b.Text=="MSOffice").PerformClick();Pump();
                     form.Hide();openMain.PerformClick();Pump();Check(list.Visible&&list.Items.Count==3,"Reopen must reset category without resetting view");
                     toggle.PerformClick();Pump();
+                    // Fade can be cancelled by hiding and a later presentation must not inherit stale callbacks.
+                    using(var animated=new ProfileDialog(catalog,false,form.Icon,false)){
+                        animated.ShowPrepared(true);Check(animated.PresentationCount==1,"Animation presentation not prepared");
+                        animated.Hide();Pump();Check(!animated.IsPresentationPending&&Math.Abs(animated.Opacity-1)<0.001,"Hide left stale fade/opacity");
+                        animated.ShowPrepared(true);WaitForPresentation(animated);Check(animated.PresentationCount==2,"Animated repeat not prepared");
+                        animated.Hide();animated.ShowPrepared(false);WaitForPresentation(animated);Check(animated.PresentationCount==3,"Nonanimated repeat not prepared");animated.Close();
+                    }
                     form.Close();
                 }
                 // Reverse the catalog: Office Tools must still be checked before hidden categories.

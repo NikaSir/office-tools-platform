@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -52,6 +53,125 @@ namespace OfficeTools
         private Screen initialScreen;
         private bool rememberPlacement;
         private int normalDpi;
+        private bool presentationPending, presentationAnimate;
+        private int presentationEpoch, presentationCount;
+        private Timer presentationTimer;
+        private readonly Stopwatch presentationClock = new Stopwatch();
+        internal bool IsPresentationPending => presentationPending;
+        internal int PresentationCount => presentationCount;
+
+        // Prepare the actual WinForms window at zero opacity. No data fetches are awaited:
+        // only native child handles, layout and the first paint belong to presentation.
+        internal void PreparePresentation(bool animate)
+        {
+            if (Visible || IsDisposed || Disposing) return;
+            CancelPresentation(false);
+            presentationEpoch++;
+            presentationCount++;
+            presentationAnimate = animate && !SystemInformation.HighContrast && SystemInformation.IsMenuAnimationEnabled;
+            presentationPending = TryOpacity(0);
+        }
+
+        internal void ShowPrepared(bool animate)
+        {
+            if (Visible || IsDisposed || Disposing) return;
+            PreparePresentation(animate);
+            try { Show(); }
+            catch { CancelPresentation(true); throw; }
+        }
+
+        private bool TryOpacity(double value)
+        {
+            try
+            {
+                if (Math.Abs(Opacity - value) > 0.0001) Opacity = value;
+                return true;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is ArgumentException || ex is InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        protected override void OnVisibleChanged(EventArgs args)
+        {
+            base.OnVisibleChanged(args);
+            if (IsDisposed || Disposing) return;
+            if (!Visible)
+            {
+                if (presentationPending) CancelPresentation(true);
+                return;
+            }
+            if (!presentationPending) return;
+            int epoch = presentationEpoch;
+            try { BeginInvoke((Action)(() => PrepareFrame(epoch))); }
+            catch (InvalidOperationException) { CancelPresentation(true); }
+        }
+
+        private bool CurrentPresentation(int epoch) => presentationPending && epoch == presentationEpoch && Visible && !IsDisposed && !Disposing;
+
+        private static void LayoutVisibleTree(Control control)
+        {
+            if (!control.Visible || control.IsDisposed || control.Disposing) return;
+            control.CreateControl();
+            if (control.HasChildren)
+            {
+                control.PerformLayout();
+                foreach (Control child in control.Controls.Cast<Control>().ToArray()) LayoutVisibleTree(child);
+            }
+        }
+
+        private void PrepareFrame(int epoch)
+        {
+            if (!CurrentPresentation(epoch)) return;
+            try
+            {
+                LayoutVisibleTree(this);
+                Refresh(); // invalidate and synchronously paint including children, while transparent
+                // Wait one posted UI turn after Shown/layout/paint, not after background probes.
+                BeginInvoke((Action)(() => PresentFrame(epoch)));
+            }
+            catch (Exception ex) { Debug.WriteLine("Prepared presentation fallback: "+ex.Message); CancelPresentation(true); }
+        }
+
+        private void PresentFrame(int epoch)
+        {
+            if (!CurrentPresentation(epoch)) return;
+            if (!presentationAnimate)
+            {
+                CancelPresentation(true);
+                return;
+            }
+            if (presentationTimer == null)
+            {
+                presentationTimer = new Timer { Interval = 15 };
+                presentationTimer.Tick += (s,e) => PresentStep();
+            }
+            presentationClock.Restart();
+            presentationTimer.Start();
+        }
+
+        private void PresentStep()
+        {
+            if (!presentationPending || !Visible || IsDisposed || Disposing)
+            {
+                CancelPresentation(true);
+                return;
+            }
+            // Short, time-based fade. A blocked UI thread finishes immediately on the next tick.
+            double progress = Math.Min(1.0, presentationClock.Elapsed.TotalMilliseconds / 120.0);
+            double alpha = 1.0 - (1.0 - progress) * (1.0 - progress);
+            if (progress >= 1.0 || !TryOpacity(alpha)) CancelPresentation(true);
+        }
+
+        private void CancelPresentation(bool restore)
+        {
+            presentationEpoch++;
+            presentationTimer?.Stop();
+            presentationClock?.Reset();
+            presentationPending = false;
+            if (restore && !IsDisposed && !Disposing) TryOpacity(1);
+        }
 
         protected void InitializeNikaSChrome()
         {
@@ -113,7 +233,12 @@ namespace OfficeTools
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
+                CancelPresentation(false);
+                presentationTimer?.Dispose();
+                presentationTimer = null;
                 SavePlacement(final: true);
+            }
             base.Dispose(disposing);
         }
 

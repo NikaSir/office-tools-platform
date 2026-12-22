@@ -37,9 +37,10 @@ namespace OfficeTools {
         [DataMember(Name="autoStartProfileId",EmitDefaultValue=false)] public string AutoStartProfileId;
         [DataMember(Name="launchProfileId",EmitDefaultValue=false)] public string LaunchProfileId;
         [DataMember(Name="closeToolsOnExit",EmitDefaultValue=false)] public bool CloseToolsOnExit;
+        [DataMember(Name="animateWindows",EmitDefaultValue=false)] public bool AnimateWindows;
         [DataMember(Name="seededPresets",EmitDefaultValue=false)] public List<string> SeededPresets=new List<string>();
         [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();}
-        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,SeededPresets=new List<string>(SeededPresets)};}
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,AnimateWindows=AnimateWindows,SeededPresets=new List<string>(SeededPresets)};}
         public Entry[] LaunchEntries(string profileId){
             var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
             if(p==null)return new Entry[0];
