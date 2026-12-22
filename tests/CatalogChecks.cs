@@ -91,6 +91,14 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
    tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('a',64))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta001+"+new string('a',40))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002-custom")&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
+       !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
    Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta006")&&
        !OutlookManager.CompatibleTickerVersion("0.4.56-beta007-custom")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
