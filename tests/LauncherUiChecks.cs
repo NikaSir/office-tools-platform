@@ -78,6 +78,7 @@ namespace OfficeTools {
                 var second=new LaunchProfile{Name="Совещания",EntryIds=new List<string>{catalog.Entries[0].Id,catalog.Entries[4].Id}};catalog.Profiles.Add(second);catalog.AutoStartProfileId=catalog.Profiles[0].Id;
                 using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
                 using(var form=new Launcher(signal,false,catalog)){
+                    var startMethod=typeof(Launcher).GetMethod("StartInBackground",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);Check(startMethod!=null,"Launcher must have a separate background startup");startMethod.Invoke(form,null);Pump();Check(!form.Visible&&form.PresentationCount==0,"Initial startup must not show main window");
                     form.Text="Office Tools Launcher — демонстрационный каталог";form.ShowPrepared(false);WaitForPresentation(form);Check(form.PresentationCount==1,"Main prepared presentation missing");CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
                     Cards(cards,3);Check(cards.Visible&&!list.Visible,"Default view is not cards");
