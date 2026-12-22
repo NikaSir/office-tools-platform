@@ -33,10 +33,10 @@ class CatalogChecks {
    var arrange=typeof(OutlookManager).GetMethod("OrderProfile",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
    Check(arrange!=null,"Managed profile must arrange Outlook after required clients");
    var entryOutlook=new Entry{Kind="external-exe",Target=@"C:\Office\OUTLOOK.EXE"};
-   var agendaEntry=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeAgenda.exe"};
-   var tickerEntry=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeMailTicker.exe"};
-   var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,agendaEntry,tickerEntry}});
-   Check(arranged.SequenceEqual(new[]{agendaEntry,tickerEntry,entryOutlook}),"Outlook must be last while preserving client order");
+   var orderAgenda=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeAgenda.exe"};
+   var orderTicker=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeMailTicker.exe"};
+   var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,orderAgenda,orderTicker}});
+   Check(arranged.SequenceEqual(new[]{orderAgenda,orderTicker,entryOutlook}),"Outlook must be last while preserving client order");
    var policy=new OutlookRetryPolicy(true);var now=DateTime.UtcNow;
    Check(policy.ShouldLaunch(false,false,false,false,now)&&!policy.ShouldLaunch(false,false,false,false,now.AddSeconds(1)),"Outlook startup and backoff");
    Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Outlook hold after observed running");
