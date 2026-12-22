@@ -264,23 +264,20 @@ namespace OfficeTools {
         }
         async Task OpenOutlook(){
             if(isDemo||exitRequested||outlookOpenPending)return;
-            if(catalog.ManageOutlook&&outlookManager==null){MessageBox.Show(String.IsNullOrEmpty(outlookState.ToolTipText)?outlookState.Text:outlookState.ToolTipText,"Office Launcher");return;}
             outlookOpenPending=true;UpdateOutlookMenu();
             bool acquired=false;
             try{
                 var wait=System.Diagnostics.Stopwatch.StartNew();
                 while(outlookBusy&&wait.ElapsedMilliseconds<5000)await Task.Delay(100);
                 if(outlookBusy||disposed||exitRequested){UpdateOutlookMenu("Outlook: другая операция ещё выполняется");return;}
-                outlookBusy=true;acquired=true;UpdateOutlookMenu("Outlook: проверка готовности приложений");
-                var tools=ownedTools.ToArray();var required=profileRequiredClients.ToArray();
+                outlookBusy=true;acquired=true;UpdateOutlookMenu("Outlook: открытие главного окна");
                 var state=await Task.Run(()=>{
                     if(outlookManager!=null){
-                        if(!OutlookManager.WaitForClients(tools,required,8000))return "Outlook не запущен: Agenda/Ticker не подтвердили готовность; повторите открытие после запуска приложений.";
                         return outlookManager.Open();
                     }
                     using(var process=new OutlookLifecycle().Launch(true,false)){}return "Outlook: команда открытия передана";
                 });
-                UpdateOutlookMenu(state);
+                UpdateOutlookMenu(catalog.ManageOutlook&&outlookManager==null?state+"; автоматическое управление не активировано (перезапустите Launcher и Tools)":state);
             }
             catch(Exception ex){if(!disposed)MessageBox.Show(ex.Message,"Office Launcher");UpdateOutlookMenu("Outlook: "+ex.Message);}
             finally{if(acquired)outlookBusy=false;outlookOpenPending=false;UpdateOutlookMenu();}
@@ -485,4 +482,5 @@ namespace OfficeTools {
         static void Row(TableLayoutPanel grid,string label,Control c){int r=grid.RowCount++;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new Padding(3,8,3,3)},0,r);c.Dock=DockStyle.Fill;grid.Controls.Add(c,1,r);}
     }
 }
+
 

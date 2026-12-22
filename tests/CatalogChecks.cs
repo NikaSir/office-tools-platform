@@ -37,11 +37,25 @@ class CatalogChecks {
    var orderTicker=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeMailTicker.exe"};
    var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,orderAgenda,orderTicker,entryOutlook}});
    Check(arranged.SequenceEqual(new[]{orderAgenda,orderTicker,entryOutlook}),"Outlook must be last while preserving client order");
+   using(var gate=OutlookAccess.Enter("test",100)){
+     bool busy=false;var thread=new System.Threading.Thread(()=>{try{using(OutlookAccess.Enter("test other",100)){} }catch(TimeoutException){busy=true;}});
+     thread.Start();thread.Join();Check(busy,"Outlook access gate excludes other threads");
+   }
+   using(OutlookAccess.Enter("test released",100)){}
+   var crashLoop=new OutlookRetryPolicy(true);var crashTime=DateTime.UtcNow;
+   Check(crashLoop.ShouldLaunch(false,true,false,false,crashTime),"First attempt");
+   crashLoop.ShouldLaunch(true,true,false,false,crashTime.AddSeconds(1));
+   Check(crashLoop.ShouldLaunch(false,true,true,false,crashTime.AddSeconds(15)),"Second attempt");
+   crashLoop.ShouldLaunch(true,true,false,false,crashTime.AddSeconds(16));
+   Check(crashLoop.ShouldLaunch(false,true,true,false,crashTime.AddSeconds(45)),"Third attempt");
+   crashLoop.ShouldLaunch(true,true,false,false,crashTime.AddSeconds(46));
+   Check(!crashLoop.ShouldLaunch(false,true,true,false,crashTime.AddMinutes(3)),"Rapid crashes exhaust retries");
    var policy=new OutlookRetryPolicy(true);var now=DateTime.UtcNow;
    Check(policy.ShouldLaunch(false,false,false,false,now)&&!policy.ShouldLaunch(false,false,false,false,now.AddSeconds(1)),"Outlook startup and backoff");
-   Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Outlook hold after observed running");
+   Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&!policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Brief start must not reset retry limit");
+   Check(policy.ShouldLaunch(false,true,false,false,now.AddSeconds(15)),"Hold after backoff");
    Check(!policy.ShouldLaunch(false,true,false,true,now.AddMinutes(2)),"Outlook pause");
-   Check(policy.WaitingStatus(now.AddSeconds(4)).Contains("повтор"),"Retry diagnostic must show countdown");
+   Check(policy.WaitingStatus(now.AddSeconds(16)).Contains("повтор"),"Retry diagnostic must show countdown");
    Check(OutlookRetryPolicy.ConfirmedCrash(unchecked((int)0xc0000005))&&!OutlookRetryPolicy.ConfirmedCrash(1)&&!OutlookRetryPolicy.ConfirmedCrash(0),"Crash must be confirmed");
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
    Layout.Ensure(layout);
@@ -77,9 +91,8 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
    tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta003")&&OutlookManager.CompatibleTickerVersion("0.4.56-beta004")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta004-custom")&&OutlookManager.CompatibleTickerVersion("0.4.56-beta005")&&OutlookManager.CompatibleTickerVersion("0.4.56-beta006")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
-       !OutlookManager.CompatibleTickerVersion(null),"Only explicitly verified Ticker candidates are compatible");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta006")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta007-custom")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
@@ -239,4 +252,5 @@ class CatalogChecks {
   }finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}
  }
 }
+
 

@@ -55,22 +55,19 @@ namespace OfficeTools {
             }while(true);
         }
         internal static bool CompatibleTickerVersion(string value){
-            return String.Equals(value,"0.4.56-beta003",StringComparison.Ordinal)||
-                String.Equals(value,"0.4.56-beta004",StringComparison.Ordinal)||
-                String.Equals(value,"0.4.56-beta005",StringComparison.Ordinal)||
-                String.Equals(value,"0.4.56-beta006",StringComparison.Ordinal);
+            return String.Equals(value,"0.4.56-beta007",StringComparison.Ordinal);
         }
         internal static OutlookManager TryAcquire(Catalog config,out string status){
             status="Управление выключено";if(!config.ManageOutlook)return null;
             try{
                 if(ClientsRunning()){status="Закройте Agenda и Ticker и перезапустите Launcher";return null;}
-                foreach(var spec in new[]{new[]{"OfficeAgenda.exe","0.1.1-beta001"},new[]{"OfficeMailTicker.exe","0.4.56-beta003"}}){
+                foreach(var spec in new[]{new[]{"OfficeAgenda.exe","0.1.1-beta002"},new[]{"OfficeMailTicker.exe","0.4.56-beta007"}}){
                     var eligible=config.Entries.Where(e=>e.Kind=="external-exe").Select(e=>new {Entry=e,Path=Layout.Resolve(Store.Root,e.Target)})
                         .Where(x=>String.Equals(Path.GetFileName(x.Path),spec[0],StringComparison.OrdinalIgnoreCase)&&OwnedTool.Eligible(Store.Root,x.Entry,x.Path)).ToArray();
                     if(eligible.Length!=1 || !(spec[0]=="OfficeMailTicker.exe"
                         ? CompatibleTickerVersion(FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion)
                         : String.Equals(FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion,spec[1],StringComparison.Ordinal))){
-                        status="Требуются Agenda beta001 и Mail Ticker beta003, beta004, beta005 или beta006";return null;
+                        status="Требуются Agenda beta002 и Mail Ticker beta007";return null;
                     }
                 }
                 bool created;
@@ -99,7 +96,7 @@ namespace OfficeTools {
         internal void TogglePause(){Paused=!Paused;if(!Paused)policy.Reset();}
         internal string Tick(){
             bool crash=false;
-            if(owned!=null&&owned.HasExited){crash=OutlookRetryPolicy.ConfirmedCrash(owned.ExitCode);owned.Dispose();owned=null;}
+            if(owned!=null&&owned.HasExited){int code=owned.ExitCode;crash=OutlookRetryPolicy.ConfirmedCrash(code);OutlookAccess.Log("owned Outlook exited: 0x"+unchecked((uint)code).ToString("X8"));owned.Dispose();owned=null;}
             bool running=lifecycle.IsRunning();
             if(policy.ShouldLaunch(running,settings.HoldOutlook,settings.RecoverOutlook&&crash,Paused,DateTime.UtcNow)){
                 try{Adopt(lifecycle.Launch(false,settings.MinimizeOutlook));return "Outlook: команда запуска передана, ожидание процесса";}
@@ -122,13 +119,14 @@ namespace OfficeTools {
     }
 
     internal sealed class OutlookRetryPolicy {
-        bool startup,armed,crashPending; int attempts; DateTime next;
+        bool startup,armed,crashPending; int attempts; DateTime next; DateTime? observedRunning;
         internal OutlookRetryPolicy(bool startup){this.startup=startup;}
         internal static bool ConfirmedCrash(int code){return code==unchecked((int)0xc0000005)||code==unchecked((int)0xc0000409)||code==unchecked((int)0xc000001d);}
         internal void Reset(){attempts=0;next=DateTime.MinValue;}
         internal string WaitingStatus(DateTime now){if(attempts>=3)return "Outlook: исчерпан лимит автоматических попыток; откройте вручную";if(attempts>0&&next>now)return "Outlook: повтор через "+Math.Ceiling((next-now).TotalSeconds)+" с";return null;}
         internal bool ShouldLaunch(bool running,bool hold,bool crash,bool paused,DateTime now){
-            if(running){startup=false;armed=true;crashPending=false;Reset();return false;}
+            if(running){startup=false;armed=true;crashPending=false;if(!observedRunning.HasValue)observedRunning=now;if(now-observedRunning.Value>=TimeSpan.FromSeconds(60))Reset();return false;}
+            observedRunning=null;
             if(crash)crashPending=true;
             if(paused)return false;
             if(!(startup||(armed&&hold)||crashPending)||attempts>=3||now<next)return false;
@@ -137,4 +135,5 @@ namespace OfficeTools {
         }
     }
 }
+
 

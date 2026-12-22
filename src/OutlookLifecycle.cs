@@ -63,6 +63,14 @@ namespace OfficeTools
         // handle returned by a verified launch, and only if no Outlook was running.
         internal Process Launch(bool reveal, bool minimized)
         {
+            if(reveal&&TryRevealRunning())return null;
+            using(var access=OutlookAccess.Enter(reveal?"manual open":"automatic start",8000))
+                return LaunchCore(reveal,minimized);
+        }
+
+        private Process LaunchCore(bool reveal, bool minimized)
+        {
+            if(reveal&&TryRevealRunning())return null;
             if (!reveal && IsRunning()) return null;
             bool foundRegistration = false;
             Win32Exception launchFailure = null;
@@ -81,6 +89,7 @@ namespace OfficeTools
                             WorkingDirectory=Path.GetDirectoryName(path), Arguments=reveal?"/recycle":"",
                             UseShellExecute=false, WindowStyle=minimized?ProcessWindowStyle.Minimized:ProcessWindowStyle.Normal};
                         var child=Process.Start(info);
+                        OutlookAccess.Log("launch request sent");
                         if(running){child?.Dispose();return null;}
                         return child;
                     }
@@ -91,7 +100,32 @@ namespace OfficeTools
             throw new InvalidOperationException(foundRegistration?"Не подтверждены путь и подпись Microsoft у Outlook.":"Классический Outlook не зарегистрирован.");
         }
 
+        private bool TryRevealRunning()
+        {
+            using(var process=FindOutlook()){
+                if(process==null||!IsRegisteredOutlook(process))return false;
+                bool blocked;
+                uint pid=(uint)process.Id;
+                var frame=FindFrame(pid,out blocked);
+                if(blocked)throw new InvalidOperationException("Outlook занят диалоговым окном. Закройте его и повторите.");
+                if(frame==IntPtr.Zero||!IsProcessWindow(frame,pid))return false;
+                ShowWindowAsync(frame,IsIconic(frame)?9:5);
+                SetForegroundWindow(frame);
+                OutlookAccess.Log("existing Outlook window activation requested");
+                return true;
+            }
+        }
+
+        [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window,int command);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+
         internal OutlookCloseResult CloseOwned(Process process, DateTime started, string image)
+        {
+            using(var access=OutlookAccess.Enter("close",8000)) return CloseOwnedCore(process,started,image);
+        }
+
+        private OutlookCloseResult CloseOwnedCore(Process process, DateTime started, string image)
         {
             if(process==null||process.HasExited)return OutlookCloseResult.NotRunning;
             try {
@@ -678,4 +712,51 @@ namespace OfficeTools
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     }
+
+    // Shared same-user/session gate for synchronous Outlook calls and lifecycle transitions.
+    internal sealed class OutlookAccess : System.IDisposable
+    {
+        private readonly System.Threading.Mutex mutex;
+        private readonly string operation;
+        private bool held;
+        private OutlookAccess(System.Threading.Mutex mutex, string operation) { this.mutex = mutex; this.operation = operation; held = true; }
+        internal static OutlookAccess Enter(string operation, int timeoutMilliseconds)
+        {
+            System.Threading.Mutex mutex;
+            using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+                mutex = new System.Threading.Mutex(false, @"Local\OfficeTools.OutlookAccess.v1." + identity.User.Value);
+            try
+            {
+                bool acquired;
+                try { acquired = mutex.WaitOne(timeoutMilliseconds); }
+                catch (System.Threading.AbandonedMutexException) { acquired = true; Log("abandoned previous operation"); }
+                if (!acquired) { Log(operation + ": busy"); throw new System.TimeoutException("Outlook занят другим приложением Office Tools. Повторите попытку."); }
+                Log(operation + ": begin");
+                return new OutlookAccess(mutex, operation);
+            }
+            catch { mutex.Dispose(); throw; }
+        }
+        internal static void Log(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Office Tools", "Logs");
+                System.IO.Directory.CreateDirectory(dir);
+                string file = System.IO.Path.Combine(dir, "Launcher-Outlook.log");
+                // No subjects, addresses, folder names, paths from messages or COM exception text.
+                if (System.IO.File.Exists(file) && new System.IO.FileInfo(file).Length >= 262144)
+                    System.IO.File.WriteAllText(file, "");
+                System.IO.File.AppendAllText(file, System.DateTime.UtcNow.ToString("o") + " " + message + System.Environment.NewLine);
+            }
+            catch { /* Diagnostics cannot interrupt Outlook or the application. */ }
+        }
+        public void Dispose()
+        {
+            if (!held) return;
+            held = false;
+            try { Log(operation + ": end"); mutex.ReleaseMutex(); }
+            finally { mutex.Dispose(); }
+        }
+    }
 }
+
