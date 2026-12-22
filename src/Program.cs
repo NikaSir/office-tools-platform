@@ -180,8 +180,8 @@ namespace OfficeTools {
             if(window.WindowState==FormWindowState.Minimized)window.WindowState=FormWindowState.Normal;
             window.Activate();window.BringToFront();
         }
-        internal bool CanMutateExtensions()=>!exitRequested&&!profileRunning&&launchInFlight==0;
-        internal bool CanStartOutlook()=>!exitRequested;
+        internal bool CanMutateExtensions()=>!exitRequested&&!profileRunning&&launchInFlight==0&&!outlookBusy&&!outlookOpenPending;
+        internal bool CanStartOutlook()=>!exitRequested&&(extensionsWindow==null||!extensionsWindow.OperationInProgress);
         ExtensionsDialog PrepareExtensions(){
             if(extensionsWindow!=null&&!extensionsWindow.IsDisposed)return extensionsWindow;
             var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo,allowMutation:CanMutateExtensions,keepAlive:true);
@@ -265,13 +265,14 @@ namespace OfficeTools {
             finally{outlookBusy=false;UpdateOutlookMenu();}
         }
         async Task OpenOutlook(){
-            if(isDemo||!CanStartOutlook()||outlookOpenPending)return;
+            if(isDemo||outlookOpenPending)return;
+            if(!CanStartOutlook()){if(extensionsWindow!=null&&extensionsWindow.OperationInProgress)ActivateWindow(extensionsWindow);return;}
             outlookOpenPending=true;UpdateOutlookMenu();
             bool acquired=false;
             try{
                 var wait=System.Diagnostics.Stopwatch.StartNew();
                 while(outlookBusy&&wait.ElapsedMilliseconds<5000)await Task.Delay(100);
-                if(outlookBusy||disposed||exitRequested){UpdateOutlookMenu("Outlook: другая операция ещё выполняется");return;}
+                if(outlookBusy||disposed||!CanStartOutlook()){UpdateOutlookMenu("Outlook: другая операция ещё выполняется");return;}
                 outlookBusy=true;acquired=true;UpdateOutlookMenu("Outlook: открытие главного окна");
                 var state=await Task.Run(()=>{
                     if(outlookManager!=null){
