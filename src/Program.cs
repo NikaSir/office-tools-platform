@@ -180,9 +180,11 @@ namespace OfficeTools {
             if(window.WindowState==FormWindowState.Minimized)window.WindowState=FormWindowState.Normal;
             window.Activate();window.BringToFront();
         }
+        internal bool CanMutateExtensions()=>!exitRequested&&!profileRunning&&launchInFlight==0;
+        internal bool CanStartOutlook()=>!exitRequested;
         ExtensionsDialog PrepareExtensions(){
             if(extensionsWindow!=null&&!extensionsWindow.IsDisposed)return extensionsWindow;
-            var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo,allowMutation:()=>!exitRequested&&!profileRunning&&launchInFlight==0,keepAlive:true);
+            var dialog=new ExtensionsDialog(isDemo?null:Store.Root,brandIcon,isDemo,allowMutation:CanMutateExtensions,keepAlive:true);
             extensionsWindow=dialog;
             dialog.FormClosed+=(s,e)=>{if(ReferenceEquals(extensionsWindow,dialog))extensionsWindow=null;};
             if(dialog.StartPosition!=FormStartPosition.Manual)dialog.StartPosition=FormStartPosition.CenterScreen;
@@ -252,7 +254,7 @@ namespace OfficeTools {
             outlookPause.Enabled=outlookManager!=null&&!outlookBusy&&!outlookOpenPending&&!exitRequested;
         }
         async Task OutlookTick(){
-            if(outlookManager==null||outlookBusy||outlookOpenPending||exitRequested||profileRunning||launchInFlight!=0)return;
+            if(outlookManager==null||outlookBusy||outlookOpenPending||!CanStartOutlook()||profileRunning||launchInFlight!=0)return;
             outlookBusy=true;UpdateOutlookMenu();
             try{
                 var tools=ownedTools.ToArray();var required=profileRequiredClients.ToArray();
@@ -263,7 +265,7 @@ namespace OfficeTools {
             finally{outlookBusy=false;UpdateOutlookMenu();}
         }
         async Task OpenOutlook(){
-            if(isDemo||exitRequested||outlookOpenPending)return;
+            if(isDemo||!CanStartOutlook()||outlookOpenPending)return;
             outlookOpenPending=true;UpdateOutlookMenu();
             bool acquired=false;
             try{

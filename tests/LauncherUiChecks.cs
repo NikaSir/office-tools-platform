@@ -100,6 +100,25 @@ namespace OfficeTools {
                 var second=new LaunchProfile{Name="Совещания",EntryIds=new List<string>{catalog.Entries[0].Id,catalog.Entries[4].Id}};catalog.Profiles.Add(second);catalog.AutoStartProfileId=catalog.Profiles[0].Id;
                 using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset))
                 using(var form=new Launcher(signal,false,catalog)){
+                    var binding=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+                    var busyField=typeof(Launcher).GetField("outlookBusy",binding);
+                    busyField.SetValue(form,true);
+                    Check(!form.CanMutateExtensions(),"Extension registration must refuse a pending Outlook lifecycle transition");
+                    busyField.SetValue(form,false);
+                    var pendingField=typeof(Launcher).GetField("outlookOpenPending",binding);
+                    pendingField.SetValue(form,true);
+                    Check(!form.CanMutateExtensions(),"Extension registration must refuse pending manual Outlook start");
+                    pendingField.SetValue(form,false);
+                    using(var extensionProbe=new ExtensionsDialog(null,form.Icon,true)){
+                        var extField=typeof(Launcher).GetField("extensionsWindow",binding);
+                        var extBusy=typeof(ExtensionsDialog).GetField("busy",binding);
+                        extField.SetValue(form,extensionProbe);
+                        extBusy.SetValue(extensionProbe,true);
+                        Check(!form.CanStartOutlook(),"Outlook startup must be refused while extension registration is in progress");
+                        extBusy.SetValue(extensionProbe,false);
+                        extField.SetValue(form,null);
+                    }
+                    Check(form.CanStartOutlook()&&form.CanMutateExtensions(),"Normal operation resumes after extension transaction");
                     var startMethod=typeof(Launcher).GetMethod("StartInBackground",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);Check(startMethod!=null,"Launcher must have a separate background startup");startMethod.Invoke(form,null);Pump();Check(!form.Visible&&form.PresentationCount==0,"Initial startup must not show main window");
                     form.Text="Office Tools Launcher — демонстрационный каталог";form.ShowPrepared(false);WaitForPresentation(form);Check(form.PresentationCount==1,"Main prepared presentation missing");CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
