@@ -14,7 +14,7 @@ class CatalogChecks {
    string token=Environment.GetEnvironmentVariable(ToolLifecycle.EnvironmentName);
    using(var ready=EventWaitHandle.OpenExisting(ToolLifecycle.Prefix+token+".Ready"))
    using(var stop=EventWaitHandle.OpenExisting(ToolLifecycle.Prefix+token+".Stop")){
-    ready.Set();return stop.WaitOne(15000)?0:2;
+    Thread.Sleep(400);ready.Set();return stop.WaitOne(15000)?0:2;
    }
   }
   var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
@@ -24,8 +24,19 @@ class CatalogChecks {
    var childStart=new ProcessStartInfo(lifecycleExe,"--lifecycle-test"){UseShellExecute=false,CreateNoWindow=true};
    childStart.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
    using(var child=OwnedTool.Capture(Process.Start(childStart),lifecycleExe,"Lifecycle test",channel)){
-     Check(child!=null&&child.RequestClose(),"Hidden process must confirm lifecycle shutdown");
+     var wait=typeof(OutlookManager).GetMethod("WaitForClients",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+     Check(wait!=null,"Outlook profile must wait for service readiness");
+     Check(child!=null&&(bool)wait.Invoke(null,new object[]{new[]{child},new[]{lifecycleExe},3000}),"Delayed client readiness must be awaited");
+     Check(!(bool)wait.Invoke(null,new object[]{new[]{child},new[]{lifecycleExe+".missing"},100}),"Unknown client must not confirm readiness");
+     Check(child.RequestClose(),"Hidden process must confirm lifecycle shutdown");
    }
+   var arrange=typeof(OutlookManager).GetMethod("OrderProfile",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+   Check(arrange!=null,"Managed profile must arrange Outlook after required clients");
+   var entryOutlook=new Entry{Kind="external-exe",Target=@"C:\Office\OUTLOOK.EXE"};
+   var agendaEntry=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeAgenda.exe"};
+   var tickerEntry=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeMailTicker.exe"};
+   var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,agendaEntry,tickerEntry}});
+   Check(arranged.SequenceEqual(new[]{agendaEntry,tickerEntry,entryOutlook}),"Outlook must be last while preserving client order");
    var policy=new OutlookRetryPolicy(true);var now=DateTime.UtcNow;
    Check(policy.ShouldLaunch(false,false,false,false,now)&&!policy.ShouldLaunch(false,false,false,false,now.AddSeconds(1)),"Outlook startup and backoff");
    Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Outlook hold after observed running");
