@@ -139,7 +139,7 @@ namespace OfficeTools {
             warmTimer.Tick+=(sender,args)=>{warmTimer.Stop();if(!disposed&&!isDemo&&extensionsWindow==null)PrepareExtensions();};
             Shown+=(sender,args)=>{QueueAll();ScheduleProbes();RefreshRuntime();if(!isDemo){DiscoverAsync();warmTimer.Start();}};
             QueueAll();ResumeLayout(true);RefreshItems();
-            if(!isDemo)PreparePresentation(catalog.AnimateWindows);
+            if(!isDemo)PreparePresentation(catalog.AnimateWindows,catalog.AnimationDurationMs);
         }
         Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new NikaSSettingsButton{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
         int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
@@ -159,7 +159,7 @@ namespace OfficeTools {
             return dialog;
         }
         void Extensions(){
-            var dialog=PrepareExtensions();if(!dialog.Visible)dialog.ShowPrepared(catalog.AnimateWindows);ActivateWindow(dialog);
+            var dialog=PrepareExtensions();if(!dialog.Visible)dialog.ShowPrepared(catalog.AnimateWindows,catalog.AnimationDurationMs);ActivateWindow(dialog);
         }
         internal ContextMenuStrip TrayMenuForChecks {get{return trayMenu;}}
         internal ProfileDialog SettingsForChecks=>settingsWindow;
@@ -182,7 +182,7 @@ namespace OfficeTools {
             // Build changed content before showing the window; identical views retain every control.
             QueueAll();RefreshItems();
             if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
-            ShowPrepared(catalog.AnimateWindows);Activate();ScheduleProbes();RefreshRuntime();DiscoverAsync();
+            ShowPrepared(catalog.AnimateWindows,catalog.AnimationDurationMs);Activate();ScheduleProbes();RefreshRuntime();DiscoverAsync();
         }
         void RefreshCatalog(){QueueAll(true);if(Visible)RefreshItems();ScheduleProbes();RefreshRuntime();DiscoverAsync();}
         void DiscoverAsync(){
@@ -362,7 +362,7 @@ namespace OfficeTools {
             if(profileRunning||importing)return;
             startupConfigured=!isDemo&&ReadStartup();profileEditing=true;
             var dialog=new ProfileDialog(catalog,startupConfigured,brandIcon,!isDemo,(draft,start)=>{
-                var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;next.LaunchProfileId=draft.LaunchProfileId;next.CloseToolsOnExit=draft.CloseToolsOnExit;next.AnimateWindows=draft.AnimateWindows;
+                var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;next.LaunchProfileId=draft.LaunchProfileId;next.CloseToolsOnExit=draft.CloseToolsOnExit;next.AnimateWindows=draft.AnimateWindows;next.AnimationDurationMs=draft.AnimationDurationMs;
                 if(!isDemo)Store.SaveProfiles(file,next,start,Application.ExecutablePath);
                 catalog=next;startupConfigured=start;
                 if(Visible){ReloadCategories();RefreshItems();}else RebuildProfileMenus();
@@ -370,7 +370,7 @@ namespace OfficeTools {
             settingsWindow=dialog;
             dialog.FormClosed+=(s,e)=>{if(ReferenceEquals(settingsWindow,dialog)){settingsWindow=null;profileEditing=false;}};
             if(dialog.StartPosition!=FormStartPosition.Manual)dialog.StartPosition=FormStartPosition.CenterScreen;
-            try{dialog.ShowPrepared(catalog.AnimateWindows);ActivateWindow(dialog);}catch{settingsWindow=null;profileEditing=false;dialog.Dispose();throw;}
+            try{dialog.ShowPrepared(catalog.AnimateWindows,catalog.AnimationDurationMs);ActivateWindow(dialog);}catch{settingsWindow=null;profileEditing=false;dialog.Dispose();throw;}
         }
         protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;probeTimer.Dispose();warmTimer.Dispose();foreach(var owned in ownedTools)owned.Dispose();ownedTools.Clear();settingsWindow?.Dispose();extensionsWindow?.Dispose();foreach(var p in cache.Values)p.Dispose();cache.Clear();signal.Stop();signal.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
     }

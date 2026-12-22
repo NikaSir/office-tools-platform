@@ -98,13 +98,13 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta008-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta009-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta008","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta009","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -156,7 +156,7 @@ namespace OfficeTools {
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         var tabs=Find<TabControl>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
                         foreach(var page in new[]{0,2,3,1}){tabs.SelectedIndex=page;Pump();}
-                        tabs.SelectedIndex=0;Pump();Check(profile.Controls.Find("AnimationDuration",true).OfType<NumericUpDown>().Count()==1,"Animation duration must be adjustable");var duration=Find<NumericUpDown>(profile,"AnimationDuration");Check(!duration.Enabled&&duration.Value==300,"Default duration and disabled state");Find<CheckBox>(profile,"AnimateWindows").Checked=true;Pump();Check(duration.Enabled,"Duration must be editable when animation enabled");duration.Value=650;tabs.SelectedIndex=1;Pump();tabs.SelectedIndex=0;Pump();Check(duration.Value==650,"Duration survives tab exchange");Find<CheckBox>(profile,"AnimateWindows").Checked=false;Pump();Check(!duration.Enabled&&duration.Value==650,"Disabling animation retains duration");Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;Find<CheckBox>(profile,"AnimateWindows").Checked=true;Capture(profile,prefix+"settings.png");tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.AnimateWindows&&profile.Result.LaunchProfileId==second.Id,"Lifecycle/animation draft lost on tab exchange");
+                        tabs.SelectedIndex=0;Pump();Check(profile.Controls.Find("AnimationDuration",true).OfType<NumericUpDown>().Count()==1,"Animation duration must be adjustable");var duration=Find<NumericUpDown>(profile,"AnimationDuration");Check(!duration.Enabled&&duration.Value==300,"Default duration and disabled state");Find<CheckBox>(profile,"AnimateWindows").Checked=true;Pump();Check(duration.Enabled,"Duration must be editable when animation enabled");duration.Value=650;tabs.SelectedIndex=1;Pump();tabs.SelectedIndex=0;Pump();Check(duration.Value==650&&profile.Result.AnimationDurationMs==650,"Duration survives tab exchange");Find<CheckBox>(profile,"AnimateWindows").Checked=false;Pump();Check(!duration.Enabled&&duration.Value==650,"Disabling animation retains duration");Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;Find<CheckBox>(profile,"AnimateWindows").Checked=true;Capture(profile,prefix+"settings.png");tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.AnimateWindows&&profile.Result.LaunchProfileId==second.Id,"Lifecycle/animation draft lost on tab exchange");
                         Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
@@ -202,7 +202,7 @@ namespace OfficeTools {
                     using(var animated=new ProfileDialog(catalog,false,form.Icon,false)){
                         animated.ShowPrepared(true);Check(animated.PresentationCount==1,"Animation presentation not prepared");
                         animated.Hide();Pump();Check(!animated.IsPresentationPending&&Math.Abs(animated.Opacity-1)<0.001,"Hide left stale fade/opacity");
-                        animated.ShowPrepared(true);WaitForPresentation(animated);Check(animated.PresentationCount==2,"Animated repeat not prepared");
+                        var fadeClock=System.Diagnostics.Stopwatch.StartNew();animated.ShowPrepared(true,650);WaitForPresentation(animated);if(!SystemInformation.HighContrast&&SystemInformation.IsMenuAnimationEnabled)Check(fadeClock.ElapsedMilliseconds>=600,"Configured fade duration ignored");Check(animated.PresentationCount==2,"Animated repeat not prepared");
                         animated.Hide();animated.ShowPrepared(false);WaitForPresentation(animated);Check(animated.PresentationCount==3,"Nonanimated repeat not prepared");animated.Close();
                     }
                     form.Close();

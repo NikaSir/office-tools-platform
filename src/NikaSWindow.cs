@@ -54,7 +54,7 @@ namespace OfficeTools
         private bool rememberPlacement;
         private int normalDpi;
         private bool presentationPending, presentationAnimate;
-        private int presentationEpoch, presentationCount;
+        private int presentationEpoch, presentationCount, presentationDurationMs;
         private Timer presentationTimer;
         private readonly Stopwatch presentationClock = new Stopwatch();
         internal bool IsPresentationPending => presentationPending;
@@ -62,20 +62,21 @@ namespace OfficeTools
 
         // Prepare the actual WinForms window at zero opacity. No data fetches are awaited:
         // only native child handles, layout and the first paint belong to presentation.
-        internal void PreparePresentation(bool animate)
+        internal void PreparePresentation(bool animate, int durationMs = Catalog.DefaultAnimationDurationMs)
         {
             if (Visible || IsDisposed || Disposing) return;
             CancelPresentation(false);
             presentationEpoch++;
             presentationCount++;
+            presentationDurationMs = Math.Max(Catalog.MinAnimationDurationMs, Math.Min(Catalog.MaxAnimationDurationMs, durationMs));
             presentationAnimate = animate && !SystemInformation.HighContrast && SystemInformation.IsMenuAnimationEnabled;
             presentationPending = TryOpacity(0);
         }
 
-        internal void ShowPrepared(bool animate)
+        internal void ShowPrepared(bool animate, int durationMs = Catalog.DefaultAnimationDurationMs)
         {
             if (Visible || IsDisposed || Disposing) return;
-            PreparePresentation(animate);
+            PreparePresentation(animate, durationMs);
             try { Show(); }
             catch { CancelPresentation(true); throw; }
         }
@@ -159,7 +160,7 @@ namespace OfficeTools
                 return;
             }
             // Short, time-based fade. A blocked UI thread finishes immediately on the next tick.
-            double progress = Math.Min(1.0, presentationClock.Elapsed.TotalMilliseconds / 120.0);
+            double progress = Math.Min(1.0, presentationClock.Elapsed.TotalMilliseconds / presentationDurationMs);
             double alpha = 1.0 - (1.0 - progress) * (1.0 - progress);
             if (progress >= 1.0 || !TryOpacity(alpha)) CancelPresentation(true);
         }

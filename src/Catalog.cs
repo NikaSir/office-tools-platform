@@ -38,9 +38,11 @@ namespace OfficeTools {
         [DataMember(Name="launchProfileId",EmitDefaultValue=false)] public string LaunchProfileId;
         [DataMember(Name="closeToolsOnExit",EmitDefaultValue=false)] public bool CloseToolsOnExit;
         [DataMember(Name="animateWindows",EmitDefaultValue=false)] public bool AnimateWindows;
+        public const int DefaultAnimationDurationMs=300, MinAnimationDurationMs=100, MaxAnimationDurationMs=1000;
+        [DataMember(Name="animationDurationMs",EmitDefaultValue=false)] public int AnimationDurationMs=DefaultAnimationDurationMs;
         [DataMember(Name="seededPresets",EmitDefaultValue=false)] public List<string> SeededPresets=new List<string>();
-        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();}
-        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,AnimateWindows=AnimateWindows,SeededPresets=new List<string>(SeededPresets)};}
+        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();AnimationDurationMs=DefaultAnimationDurationMs;}
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,AnimateWindows=AnimateWindows,AnimationDurationMs=AnimationDurationMs,SeededPresets=new List<string>(SeededPresets)};}
         public Entry[] LaunchEntries(string profileId){
             var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
             if(p==null)return new Entry[0];
@@ -83,6 +85,7 @@ namespace OfficeTools {
         }
         public static void ValidateCatalog(Catalog data){
             if(data==null||data.Version!=2||data.Entries==null||data.Entries.Count>2000||data.Profiles==null||data.Profiles.Count>32)throw new InvalidDataException("Неподдерживаемый каталог или превышен лимит (32 профиля, 2000 записей).");
+            if(data.AnimationDurationMs<Catalog.MinAnimationDurationMs||data.AnimationDurationMs>Catalog.MaxAnimationDurationMs)throw new InvalidDataException("Длительность анимации вне допустимого диапазона.");
             if(data.SeededPresets==null||data.SeededPresets.Count>128||data.SeededPresets.Any(x=>String.IsNullOrWhiteSpace(x)||x.Length>100)||data.SeededPresets.Distinct(StringComparer.Ordinal).Count()!=data.SeededPresets.Count)throw new InvalidDataException("Некорректный список предустановленных профилей.");
             var ids=new Dictionary<string,Entry>(StringComparer.Ordinal);
             foreach(var e in data.Entries){Validate(e);if(ids.ContainsKey(e.Id))throw new InvalidDataException("Повтор ID.");ids.Add(e.Id,e);}

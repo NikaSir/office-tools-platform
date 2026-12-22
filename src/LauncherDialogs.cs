@@ -23,7 +23,8 @@ namespace OfficeTools {
         readonly NikaSSettingsChoice selector=new NikaSSettingsChoice{Name="ProfileSelector",DropDownStyle=ComboBoxStyle.DropDownList};
         readonly NikaSSettingsChoice autoSelector=new NikaSSettingsChoice{Name="AutoStartProfile",DropDownStyle=ComboBoxStyle.DropDownList};
         readonly NikaSSettingsChoice launchSelector=new NikaSSettingsChoice{Name="LaunchProfile",DropDownStyle=ComboBoxStyle.DropDownList};
-        readonly NikaSSettingsCheckBox animateWindows=new NikaSSettingsCheckBox{Name="AnimateWindows",Text="Плавное появление окон (120 мс)",AutoSize=true,Styled=true};
+        readonly NikaSSettingsCheckBox animateWindows=new NikaSSettingsCheckBox{Name="AnimateWindows",Text="Плавное появление окон",AutoSize=true,Styled=true};
+        readonly NumericUpDown animationDuration=new NumericUpDown{Name="AnimationDuration",AccessibleName="Длительность анимации, мс",Minimum=Catalog.MinAnimationDurationMs,Maximum=Catalog.MaxAnimationDurationMs,Increment=50,Width=100};
         readonly NikaSSettingsCheckBox closeTools=new NikaSSettingsCheckBox{Name="CloseToolsOnExit",Text="При выходе закрывать запущенные Launcher приложения Office Tools",AutoSize=true,Styled=true};
         readonly CheckedListBox members=new CheckedListBox{Name="ProfileMembers",CheckOnClick=true,IntegralHeight=false};
         readonly NikaSSettingsCheckBox startup=new NikaSSettingsCheckBox{Name="Startup",Text="Запускать Launcher вместе с Windows",AutoSize=true,Styled=true};
@@ -102,9 +103,14 @@ namespace OfficeTools {
             tabs.TabPages.AddRange(new[]{general,profiles,outlook,components});
             profiles.Controls.Add(viewport);
             InfoPage(general,"Office Tools Launcher","Версия "+Brand.Version+"\nПриложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count);
-            var generalPanel=(TableLayoutPanel)general.Controls[0];animateWindows.Checked=draft.AnimateWindows;generalPanel.Controls.Add(animateWindows,0,2);animateWindows.CheckedChanged+=(s,e)=>draft.AnimateWindows=animateWindows.Checked;
-            closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);generalPanel.Controls.Add(closeTools,0,3);
-            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Если приложение не примет штатное закрытие или не имеет окна, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,4);
+            var generalPanel=(TableLayoutPanel)general.Controls[0];animateWindows.Checked=draft.AnimateWindows;generalPanel.Controls.Add(animateWindows,0,2);animationDuration.Value=draft.AnimationDurationMs;animationDuration.Enabled=draft.AnimateWindows;
+            var durationRow=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(8,3,0,10)};
+            durationRow.Controls.Add(new Label{Text="Длительность, мс",AutoSize=true,Margin=new Padding(0,5,12,0)});
+            durationRow.Controls.Add(animationDuration);generalPanel.Controls.Add(durationRow,0,3);
+            animateWindows.CheckedChanged+=(s,e)=>{draft.AnimateWindows=animateWindows.Checked;animationDuration.Enabled=animateWindows.Checked;};
+            animationDuration.ValueChanged+=(s,e)=>draft.AnimationDurationMs=(int)animationDuration.Value;
+            closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);generalPanel.Controls.Add(closeTools,0,4);
+            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Если приложение не примет штатное закрытие или не имеет окна, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,5);
             general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);animateWindows.MaximumSize=new Size(width,0);closeTools.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
             closeTools.CheckedChanged+=(s,e)=>draft.CloseToolsOnExit=closeTools.Checked;
             Label outlookInfo=InfoPage(outlook,"Классический Outlook","Управление запуском, удержанием и закрытием Outlook пока не активно.\n\nНаличие Outlook: ожидает проверки.");
