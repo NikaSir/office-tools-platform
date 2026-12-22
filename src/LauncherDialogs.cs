@@ -113,16 +113,35 @@ namespace OfficeTools {
             var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Требуются совместимые версии Agenda и Mail Ticker. Если приложение не подтвердит завершение, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,5);
             general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);animateWindows.MaximumSize=new Size(width,0);closeTools.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
             closeTools.CheckedChanged+=(s,e)=>draft.CloseToolsOnExit=closeTools.Checked;
-            Label outlookInfo=InfoPage(outlook,"Классический Outlook","Управление запуском, удержанием и закрытием Outlook пока не активно.\n\nНаличие Outlook: ожидает проверки.");
+            Label outlookInfo=InfoPage(outlook,"Классический Outlook","Наличие Outlook: ожидает проверки.");
+            var outlookPanel=(TableLayoutPanel)outlook.Controls[0];
+            var manage=new NikaSSettingsCheckBox{Name="ManageOutlook",Text="Управлять Outlook из Launcher",AutoSize=true,Styled=true,Checked=draft.ManageOutlook};
+            outlookPanel.Controls.Add(manage,0,2);
+            var outlookOptions=new[]{
+                new NikaSSettingsCheckBox{Name="StartOutlook",Text="Запускать Outlook при запуске Launcher",Checked=draft.StartOutlook},
+                new NikaSSettingsCheckBox{Name="MinimizeOutlook",Text="Запрашивать свёрнутый автоматический запуск",Checked=draft.MinimizeOutlook},
+                new NikaSSettingsCheckBox{Name="HoldOutlook",Text="Удерживать Outlook запущенным",Checked=draft.HoldOutlook},
+                new NikaSSettingsCheckBox{Name="RecoverOutlook",Text="Восстанавливать после подтверждённого сбоя",Checked=draft.RecoverOutlook},
+                new NikaSSettingsCheckBox{Name="CloseOutlook",Text="Завершать собственный Outlook при выходе",Checked=draft.CloseOutlook}};
+            int outlookRow=3;foreach(var option in outlookOptions){option.AutoSize=true;option.Styled=true;option.Enabled=manage.Checked;outlookPanel.Controls.Add(option,0,outlookRow++);}
+            manage.CheckedChanged+=(s,e)=>{draft.ManageOutlook=manage.Checked;foreach(var option in outlookOptions)option.Enabled=manage.Checked;};
+            outlookOptions[0].CheckedChanged+=(s,e)=>draft.StartOutlook=outlookOptions[0].Checked;
+            outlookOptions[1].CheckedChanged+=(s,e)=>draft.MinimizeOutlook=outlookOptions[1].Checked;
+            outlookOptions[2].CheckedChanged+=(s,e)=>draft.HoldOutlook=outlookOptions[2].Checked;
+            outlookOptions[3].CheckedChanged+=(s,e)=>draft.RecoverOutlook=outlookOptions[3].Checked;
+            outlookOptions[4].CheckedChanged+=(s,e)=>draft.CloseOutlook=outlookOptions[4].Checked;
+            var outlookHint=new Label{Text="Изменения вступают в силу после перезапуска Launcher и Tools. Нужны совместимые приложения. Уже открытый Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,8,0,0)};
+            outlookPanel.Controls.Add(outlookHint,0,outlookRow);
+            outlook.SizeChanged+=(s,e)=>{int width=Math.Max(100,outlook.ClientSize.Width-48);outlookHint.MaximumSize=new Size(width,0);manage.MaximumSize=new Size(width,0);foreach(var option in outlookOptions)option.MaximumSize=new Size(width,0);};
             Label runtimeInfo=InfoPage(components,"Среда выполнения","Launcher использует .NET Framework 4.8.\nDesktop Runtime 10 x64: ожидает проверки.");
             bool outlookChecked=false,runtimeChecked=false;
             async Task CheckOutlook(){
                 if(outlookChecked)return;outlookChecked=true;
-                outlookInfo.Text="Управление Outlook пока не активно.\n\nПроверка установленного Outlook…";
+                outlookInfo.Text="Проверка установленного Outlook…";
                 string status;
                 try{status=remember?await Task.Run(()=>OfficeDiscovery.FindClassicOutlook()==null?"Классический Outlook не обнаружен":"Классический Outlook обнаружен"):"Демонстрационный режим";}
                 catch(Exception){status="Не удалось проверить наличие Outlook";}
-                if(!IsDisposed&&!Disposing)outlookInfo.Text="Управление запуском, удержанием и закрытием Outlook пока не активно.\nБудет доступно после приёмки совместимых клиентов.\n\n"+status;
+                if(!IsDisposed&&!Disposing)outlookInfo.Text=status;
             }
             async Task CheckRuntime(){
                 if(runtimeChecked)return;runtimeChecked=true;

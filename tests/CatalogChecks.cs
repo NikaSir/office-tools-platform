@@ -26,6 +26,11 @@ class CatalogChecks {
    using(var child=OwnedTool.Capture(Process.Start(childStart),lifecycleExe,"Lifecycle test",channel)){
      Check(child!=null&&child.RequestClose(),"Hidden process must confirm lifecycle shutdown");
    }
+   var policy=new OutlookRetryPolicy(true);var now=DateTime.UtcNow;
+   Check(policy.ShouldLaunch(false,false,false,false,now)&&!policy.ShouldLaunch(false,false,false,false,now.AddSeconds(1)),"Outlook startup and backoff");
+   Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Outlook hold after observed running");
+   Check(!policy.ShouldLaunch(false,true,false,true,now.AddMinutes(2)),"Outlook pause");
+   Check(OutlookRetryPolicy.ConfirmedCrash(unchecked((int)0xc0000005))&&!OutlookRetryPolicy.ConfirmedCrash(1)&&!OutlookRetryPolicy.ConfirmedCrash(0),"Crash must be confirmed");
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
    Layout.Ensure(layout);
    Check(OfficeExtensions.Classify(0,true,false)==ExtensionState.NotRegistered,"Absent extension");
@@ -144,9 +149,9 @@ class CatalogChecks {
    Check(saved.Profiles.Count==2&&saved.LaunchEntries(next.Id).Single().Id==a.Id&&saved.AutoStartProfileId==next.Id,"Multiple profiles roundtrip");
    Check(saved.StartupProfile(true,true)==next.Id&&saved.StartupProfile(false,true)==null&&saved.StartupProfile(true,false)==null,"Startup launches only selected profile when enabled");
    Check(!saved.CloseToolsOnExit&&!saved.AnimateWindows&&saved.LaunchProfileId==null&&saved.AnimationDurationMs==300,"Legacy settings must be opt-in");
-   saved.LaunchProfileId=next.Id;saved.CloseToolsOnExit=true;saved.AnimateWindows=true;saved.AnimationDurationMs=650;Store.Save(v1,saved);saved=Store.Load(v1);
+   saved.LaunchProfileId=next.Id;saved.CloseToolsOnExit=true;saved.AnimateWindows=true;saved.AnimationDurationMs=650;saved.ManageOutlook=true;saved.StartOutlook=true;saved.HoldOutlook=true;Store.Save(v1,saved);saved=Store.Load(v1);
    Check(saved.CloseToolsOnExit&&saved.StartupProfile(false,false)==next.Id&&saved.StartupProfile(true,false)==null,"Independent manual startup and close opt-in roundtrip");
-   Check(saved.Copy().LaunchProfileId==next.Id&&saved.Copy().CloseToolsOnExit&&saved.Copy().AnimateWindows&&saved.AnimateWindows&&saved.AnimationDurationMs==650&&saved.Copy().AnimationDurationMs==650,"Copied catalog lost lifecycle or animation settings");
+   Check(saved.Copy().LaunchProfileId==next.Id&&saved.Copy().CloseToolsOnExit&&saved.Copy().AnimateWindows&&saved.AnimateWindows&&saved.AnimationDurationMs==650&&saved.Copy().AnimationDurationMs==650&&saved.ManageOutlook&&saved.StartOutlook&&saved.HoldOutlook&&saved.Copy().ManageOutlook&&!saved.CloseOutlook,"Copied catalog lost lifecycle or animation settings");
    saved.AnimationDurationMs=1001;Reject(()=>Store.ValidateCatalog(saved));saved.AnimationDurationMs=650;
     Check(!OwnedTool.Eligible(Store.Root,new Entry{Category="MSOffice",Target="C:/OUTLOOK.EXE"},"C:/OUTLOOK.EXE"),"Outlook must not be managed");
    saved.Profiles[1].EntryIds.Clear();Check(saved.StartupProfile(true,true)==null,"Empty startup profile is ignored");saved.Profiles[1].EntryIds.Add(a.Id);

@@ -26,7 +26,7 @@ namespace OfficeTools {
     // Only the exact Ticker candidate implements protocol 1. No discovery, download,
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
-        internal const string Version="0.4.56-beta002";
+        internal const string Version="0.4.56-beta003";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={
