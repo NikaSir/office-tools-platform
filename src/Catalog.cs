@@ -35,9 +35,11 @@ namespace OfficeTools {
         [DataMember(Name="startProfile",EmitDefaultValue=false)] public bool StartProfile;
         [DataMember(Name="profiles",EmitDefaultValue=false)] public List<LaunchProfile> Profiles=new List<LaunchProfile>{new LaunchProfile()};
         [DataMember(Name="autoStartProfileId",EmitDefaultValue=false)] public string AutoStartProfileId;
+        [DataMember(Name="launchProfileId",EmitDefaultValue=false)] public string LaunchProfileId;
+        [DataMember(Name="closeToolsOnExit",EmitDefaultValue=false)] public bool CloseToolsOnExit;
         [DataMember(Name="seededPresets",EmitDefaultValue=false)] public List<string> SeededPresets=new List<string>();
         [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();}
-        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,SeededPresets=new List<string>(SeededPresets)};}
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,SeededPresets=new List<string>(SeededPresets)};}
         public Entry[] LaunchEntries(string profileId){
             var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
             if(p==null)return new Entry[0];
@@ -45,7 +47,8 @@ namespace OfficeTools {
             return Entries.Where(e=>e.Kind!="shortcut"&&ids.Contains(e.Id)).ToArray();
         }
         public string StartupProfile(bool startupInvocation,bool startupEnabled){
-            return startupInvocation&&startupEnabled&&LaunchEntries(AutoStartProfileId).Length>0?AutoStartProfileId:null;
+            string id=startupInvocation?(startupEnabled?AutoStartProfileId:null):LaunchProfileId;
+            return LaunchEntries(id).Length>0?id:null;
         }
         public void SetMembership(string entryId,IEnumerable<string> profileIds){
             var selected=new HashSet<string>(profileIds,StringComparer.Ordinal);
@@ -90,6 +93,7 @@ namespace OfficeTools {
                     throw new InvalidDataException("Некорректный профиль: проверьте уникальность имени и состав приложений.");
             }
             if(!String.IsNullOrEmpty(data.AutoStartProfileId)&&!profileIds.Contains(data.AutoStartProfileId))throw new InvalidDataException("Профиль автозапуска не найден.");
+            if(!String.IsNullOrEmpty(data.LaunchProfileId)&&!profileIds.Contains(data.LaunchProfileId))throw new InvalidDataException("Профиль запуска Launcher не найден.");
         }
         public static void Save(string path,Catalog data) {
             ValidateCatalog(data);
@@ -157,17 +161,21 @@ namespace OfficeTools {
             if(target.StartsWith(@"\\",StringComparison.Ordinal))return "Сетевой путь — проверка при запуске";
             return (e.Kind=="folder"?Directory.Exists(target):File.Exists(target))?"Готово":"Недоступно";
         }
-        public static void Launch(Entry e) {
+        public static void Launch(Entry e) {using(var owned=LaunchTracked(e)){} }
+        internal static OwnedTool LaunchTracked(Entry e) {
             Validate(e);
             string target=e.Kind=="web"?e.Target:Layout.Resolve(Root,e.Target);
             if(e.Kind!="web"&&!(e.Kind=="folder"?Directory.Exists(target):File.Exists(target)))throw new FileNotFoundException("Цель недоступна.");
-            var p=new ProcessStartInfo(target){UseShellExecute=true};
+            bool tracked=OwnedTool.Eligible(Root,e,target);
+            var p=new ProcessStartInfo(target){UseShellExecute=!tracked};
             if(e.Kind=="external-exe"||e.Kind=="portable"){
                 p.Arguments=String.Join(" ",e.Args.Select(Quote));
                 p.WorkingDirectory=String.IsNullOrEmpty(e.WorkingDirectory)?Path.GetDirectoryName(target):Layout.Resolve(Root,e.WorkingDirectory);
             }
             if(e.Runtime=="desktop10-x64")RuntimeLocator.Apply(p,RuntimeLocator.Current());
-            using(var process=Process.Start(p)){}
+            var process=Process.Start(p);
+            if(!tracked){process?.Dispose();return null;}
+            return OwnedTool.Capture(process,target,e.Name);
         }
         public static void SetStartup(bool enabled,string exe) {
             using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) {
@@ -202,4 +210,51 @@ namespace OfficeTools {
             using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) return key!=null&&key.GetValue("OfficeLauncher")!=null;
         }
     }
+    // Track only the process returned by direct creation of a known local Office Tools executable.
+    // Never adopt an existing process, a child, Outlook, an arbitrary catalog entry or a PID alone.
+    internal sealed class OwnedTool:IDisposable {
+        readonly Process process; readonly DateTime started; readonly string image; readonly int session;
+        internal readonly string Name;
+        OwnedTool(Process p,DateTime time,string path,int session,string name){process=p;started=time;image=path;this.session=session;Name=name;}
+        internal static bool Eligible(string root,Entry entry,string target){
+            if(entry==null||entry.Args==null||entry.Args.Length!=0||entry.Kind!="external-exe"||
+                !String.Equals(entry.Category,"Office Tools",StringComparison.OrdinalIgnoreCase))return false;
+            try{
+                string file=Path.GetFileName(target),module=file.Equals("OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)?"Office Agenda":
+                    file.Equals("OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase)?"Office Mail Ticker":null;
+                if(module==null)return false;
+                string folder=Path.GetFullPath(Path.Combine(root,"Apps",module)),full=Path.GetFullPath(target);
+                string parent=Path.GetDirectoryName(full);
+                if(!String.Equals(parent,folder,StringComparison.OrdinalIgnoreCase)&&
+                    !String.Equals(Path.GetDirectoryName(parent),folder,StringComparison.OrdinalIgnoreCase))return false;
+                if(full.StartsWith(@"\\",StringComparison.Ordinal)||new DriveInfo(Path.GetPathRoot(full)).DriveType!=DriveType.Fixed)return false;
+                // Refuse reparse points along the complete path; a copied/symlinked external target is not managed.
+                for(string path=full;!String.IsNullOrEmpty(path);path=Path.GetDirectoryName(path))
+                    if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)return false;
+                return true;
+            }catch{return false;}
+        }
+        internal static OwnedTool Capture(Process p,string expected,string name){
+            if(p==null)return null;
+            try{
+                using(var current=Process.GetCurrentProcess()){
+                    if(p.HasExited||p.SessionId!=current.SessionId||
+                        !String.Equals(Path.GetFullPath(p.MainModule.FileName),Path.GetFullPath(expected),StringComparison.OrdinalIgnoreCase)){p.Dispose();return null;}
+                    return new OwnedTool(p,p.StartTime,Path.GetFullPath(expected),current.SessionId,name);
+                }
+            }catch{p.Dispose();return null;}
+        }
+        internal bool RequestClose(){
+            try{
+                if(process.HasExited)return true;
+                if(process.StartTime!=started||process.SessionId!=session||
+                    !String.Equals(Path.GetFullPath(process.MainModule.FileName),image,StringComparison.OrdinalIgnoreCase))return false;
+                process.Refresh();
+                if(process.MainWindowHandle==IntPtr.Zero||!process.CloseMainWindow())return false;
+                return process.WaitForExit(3000);
+            }catch{return false;}
+        }
+        public void Dispose(){process.Dispose();}
+    }
+
 }

@@ -97,13 +97,13 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta006-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta007-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta006","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta007","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -129,7 +129,8 @@ namespace OfficeTools {
                             slow.Show(form);Pump();
                             Check(clock.ElapsedMilliseconds<2500,"Slow probe blocked rendering");
                             Check(slow.Visible&&Find<ListView>(slow,"ExtensionList").Items.Count==4,"Immediate placeholders missing");
-                            Check(started.WaitOne(2000),"Background probe was not scheduled");
+                            for(int i=0;i<100&&!started.WaitOne(0);i++){Pump();Thread.Sleep(20);}
+                            Check(started.WaitOne(0),"Background probe was not scheduled");
                             Check(!Find<Button>(slow,"InstallExtension").Enabled&&!Find<Button>(slow,"RefreshExtensions").Enabled,"Commands available during probe");
                             slow.Close();Pump();Check(!slow.Visible,"Cannot close while reading status");
                         }finally{gate.Set();finished.WaitOne(2000);Pump();}
@@ -143,6 +144,7 @@ namespace OfficeTools {
                         Check(selector.Items.Count==2&&auto.SelectedIndex==1&&members.CheckedItems.Count==1,"Profile initial choices");
                         selector.SelectedIndex=1;Pump();Check(members.CheckedItems.Count==2,"Second profile membership");
                         var startup=Find<CheckBox>(profile,"Startup");Check(!auto.Enabled,"Disabled startup must be explicit");
+                        var launch=Find<ComboBox>(profile,"LaunchProfile");Check(launch.Enabled&&launch.SelectedIndex==0,"Manual launch profile must default to none independently of Windows");launch.SelectedIndex=2;Pump();Check(profile.Result.LaunchProfileId==second.Id,"Manual launch profile not selected");
                         startup.Checked=true;Pump();Check(auto.Enabled,"Enabled startup must allow profile choice");
                         auto.SelectedIndex=2;Pump();Check(profile.Result.AutoStartProfileId==second.Id,"Autostart choice");
                         var find=Find<TextBox>(profile,"ProfileSearch");find.Text="MSOffice";Pump();Check(members.Items.Count==1&&members.CheckedItems.Count==1,"Search selected membership");
@@ -153,6 +155,7 @@ namespace OfficeTools {
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         var tabs=Find<TabControl>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
                         foreach(var page in new[]{0,2,3,1}){tabs.SelectedIndex=page;Pump();}
+                        tabs.SelectedIndex=0;Pump();Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.LaunchProfileId==second.Id,"Lifecycle draft lost on tab exchange");
                         Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
@@ -161,7 +164,7 @@ namespace OfficeTools {
                         if(viewport.VerticalScroll.Visible){viewport.ScrollControlIntoView(Find<Label>(profile,"StartupStatus"));Pump();Check(viewport.RectangleToScreen(viewport.ClientRectangle).Contains(auto.RectangleToScreen(auto.ClientRectangle)),"Autostart must scroll fully into view");viewport.AutoScrollPosition=Point.Empty;Pump();}
                         Capture(profile,prefix+"profile-small.png");
                         profile.Size=new Size(760,690);profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
-                        Check(profile.Result.AutoStartProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
+                        Check(profile.Result.AutoStartProfileId==null&&profile.Result.LaunchProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
                         profile.Close();
                     }
                     using(var entry=new EntryDialog(catalog.Entries[1],null,false,catalog.Profiles)){
@@ -182,9 +185,15 @@ namespace OfficeTools {
                     openExtensions.PerformClick();Pump();var ext=form.ExtensionsForChecks;
                     Check(ext!=null&&ext.Visible&&!form.Visible&&ext.Owner==null,"Extensions exposed the main form");
                     openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks),"Duplicate extensions window");
-                    Find<Button>(ext,"CloseExtensions").PerformClick();Pump();Check(form.ExtensionsForChecks==null&&!form.Visible,"Closing extensions exposed main");
+                    Find<Button>(ext,"CloseExtensions").PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks)&&!ext.Visible&&!form.Visible,"Closing extensions must hide without exposing main");
+                    openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks)&&ext.Visible,"Repeated open recreated extension window");
+                    Find<Button>(ext,"CloseExtensions").PerformClick();Pump();
                     Find<Button>(detached,"CancelSettings").PerformClick();Pump();Check(form.SettingsForChecks==null&&!form.Visible,"Closing settings exposed main");
                     openMain.PerformClick();Pump();Cards(cards,3);Check(form.Visible,"Main could not reopen");
+                    int renderCount=form.RenderCountForChecks;var firstCard=cards.Controls[0];
+                    form.Hide();var watch=System.Diagnostics.Stopwatch.StartNew();openMain.PerformClick();Pump();watch.Stop();
+                    Check(ReferenceEquals(firstCard,cards.Controls[0])&&renderCount==form.RenderCountForChecks,"Warm reveal rebuilt unchanged cards");
+                    Console.WriteLine("Warm main reveal with unchanged controls: "+watch.ElapsedMilliseconds+" ms (CI only)");
                     toggle.PerformClick();Pump();Walk(form).OfType<Button>().Single(b=>b.Text=="MSOffice").PerformClick();Pump();
                     form.Hide();openMain.PerformClick();Pump();Check(list.Visible&&list.Items.Count==3,"Reopen must reset category without resetting view");
                     toggle.PerformClick();Pump();
@@ -200,7 +209,7 @@ namespace OfficeTools {
                         if(Interlocked.Increment(ref count)==1){firstCategory=e.Category;checkedFirst.Set();releaseProbe.WaitOne(3000);}
                         return "Готово";
                     })){
-                        try{priority.Show();Pump();Check(checkedFirst.WaitOne(2000)&&firstCategory=="Office Tools","Background priority ignored visible category");
+                        try{priority.Show();Pump();for(int i=0;i<100&&!checkedFirst.WaitOne(0);i++){Pump();Thread.Sleep(20);}Check(checkedFirst.WaitOne(0)&&firstCategory=="Office Tools","Background priority ignored visible category");
                             Check(priority.Visible,"Slow app probe blocked main window");}
                         finally{releaseProbe.Set();priority.Close();Pump();}
                     }

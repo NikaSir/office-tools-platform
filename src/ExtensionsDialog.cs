@@ -22,14 +22,17 @@ namespace OfficeTools {
         string treePin;
         readonly NikaSSettingsButton approve=new NikaSSettingsButton{Name="ApproveTreePackage",Text="Подтвердить SHA-256"};
         const int ExplorerRow=2, TreeRow=3;
-        bool busy,checking;
+        bool busy,checking,keepAlive,refreshPending,initializingRows;
+        int refreshGeneration;
+        readonly System.Windows.Forms.Timer openTimer=new System.Windows.Forms.Timer{Interval=150};
         internal bool OperationInProgress=>busy;
         readonly Func<ExtensionSpec,ExtensionInfo> inspect;
         readonly Func<ExplorerInfo> inspectExplorer;
         readonly Func<string,ConversationInfo> inspectTree;
         readonly Func<bool> allowMutation;
-        internal ExtensionsDialog(string root,Icon icon,bool demo=false,Func<ExtensionSpec,ExtensionInfo> inspect=null,Func<ExplorerInfo> inspectExplorer=null,Func<string,ConversationInfo> inspectTree=null,Func<bool> allowMutation=null) {
-            this.root=root;this.demo=demo;
+        internal ExtensionsDialog(string root,Icon icon,bool demo=false,Func<ExtensionSpec,ExtensionInfo> inspect=null,Func<ExplorerInfo> inspectExplorer=null,Func<string,ConversationInfo> inspectTree=null,Func<bool> allowMutation=null,bool keepAlive=false) {
+            this.root=root;this.demo=demo;this.keepAlive=keepAlive;
+            SuspendLayout();
             this.allowMutation=allowMutation??(()=>true);
             this.inspect=inspect??(spec=>OfficeExtensions.Inspect(root,spec));
             this.inspectExplorer=inspectExplorer??(()=>ExplorerExtension.ReadState(root));
@@ -46,31 +49,40 @@ namespace OfficeTools {
             commands.Controls.AddRange(new Control[]{install,update,remove,approve,refresh});body.Controls.Add(commands,0,3);body.Controls.Add(result,0,4);
             Controls.Add(body);Controls.Add(DialogChrome.Footer(close,null));CancelButton=close;
             Brand.Apply(this);Brand.ButtonStyle(close,false);
-            list.SelectedIndexChanged+=(s,e)=>SetCommands();
+            list.SelectedIndexChanged+=(s,e)=>{if(!initializingRows)SetCommands();};
             refresh.Click+=async(s,e)=>await RefreshState();
             approve.Click+=(s,e)=>Approve();
             install.Click+=(s,e)=>Execute(ExtensionAction.Install);
             update.Click+=(s,e)=>Execute(states!=null&&Selected>=0&&Selected<states.Length&&states[Selected]!=null&&states[Selected].State==ExtensionState.NeedsRecovery?ExtensionAction.Recover:ExtensionAction.Update);
             remove.Click+=(s,e)=>Execute(ExtensionAction.Remove);
             close.Click+=(s,e)=>Close();
-            FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
+            FormClosing+=(s,e)=>{
+                if(busy){e.Cancel=true;return;}
+                if(this.keepAlive&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();SavePlacement(false);}
+            };
             InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
             if(!demo)RememberPlacement("extensions-window.txt");
             // Populate lightweight placeholders before showing the window; no OS probes in the constructor.
-            if(demo)ShowDemo();else{
-                ResetRows();
-                Shown+=async(s,e)=>await RefreshState();
-            }
+            if(demo)ShowDemo();else ResetRows();
+            openTimer.Tick+=async(s,e)=>{openTimer.Stop();if(Visible)await RefreshState();};
+            VisibleChanged+=(s,e)=>{
+                if(Disposing||IsDisposed)return;
+                if(Visible){if(demo)ShowDemo();else{refreshPending=true;SetCommands();openTimer.Start();}}
+                else if(this.keepAlive){openTimer.Stop();refreshPending=false;refreshGeneration++;treePin=null;tree=null;Row(TreeRow,"Требуется проверка","Эксперимент");SetCommands();}
+            };
+            ResumeLayout(true);
         }
+        internal void CloseForExit(){keepAlive=false;Close();}
+        protected override void Dispose(bool disposing){if(disposing){keepAlive=false;openTimer.Dispose();}base.Dispose(disposing);}
         int Selected=>list.SelectedIndices.Count==0?-1:list.SelectedIndices[0];
         void ResetRows(){
             int selected=Math.Max(0,Selected);
             states=new ExtensionInfo[OfficeExtensions.Specs.Length];explorer=null;tree=null;
-            list.BeginUpdate();list.Items.Clear();
+            initializingRows=true;list.BeginUpdate();list.Items.Clear();
             foreach(var spec in OfficeExtensions.Specs)AddRow("Office Tools Add-in — "+spec.App);
             AddRow("Отправить через Outlook");AddRow("Дерево переписки — Outlook");
             list.Items[Math.Min(selected,list.Items.Count-1)].Selected=true;
-            list.EndUpdate();SetCommands();
+            list.EndUpdate();initializingRows=false;SetCommands();
         }
         void AddRow(string name){var item=new ListViewItem(name);item.SubItems.Add("Проверяется…");item.SubItems.Add("—");list.Items.Add(item);}
         void Row(int index,string state,string package){list.Items[index].SubItems[1].Text=state;list.Items[index].SubItems[2].Text=package;}
@@ -85,30 +97,30 @@ namespace OfficeTools {
         }
         bool Alive=>!IsDisposed&&!Disposing&&IsHandleCreated;
         async Task RefreshState(){
-            if(checking||busy)return;
+            if(checking||busy){refreshPending=true;return;}
             if(demo){ShowDemo();return;}
-            checking=true;ResetRows();result.Text="Проверка состояния…";SetCommands();
-            string pin=treePin;
+            checking=true;refreshPending=false;result.Text="Проверка состояния…";SetCommands();
+            int generation=refreshGeneration;string pin=treePin;
             try{
                 for(int i=0;i<OfficeExtensions.Specs.Length;i++){
                     var spec=OfficeExtensions.Specs[i];
                     ExtensionInfo info;
                     try{info=await Task.Run(()=>inspect(spec));}catch(Exception ex){info=new ExtensionInfo{State=ExtensionState.Unknown,Detail=ex.Message};}
-                    if(!Alive)return;PutOffice(i,info);
+                    if(!Alive||generation!=refreshGeneration||!Visible)return;PutOffice(i,info);
                 }
                 ExplorerInfo exp;
                 try{exp=await Task.Run(inspectExplorer);}catch(Exception ex){exp=new ExplorerInfo{Known=false,Status="Требуется проверка",Detail=ex.Message};}
-                if(!Alive)return;PutExplorer(exp);
+                if(!Alive||generation!=refreshGeneration||!Visible)return;PutExplorer(exp);
                 ConversationInfo conversation;
                 try{conversation=await Task.Run(()=>inspectTree(pin));}catch(Exception ex){conversation=new ConversationInfo{State=ConversationState.Error,Detail=ex.Message};}
-                if(!Alive)return;PutTree(conversation);result.Text="Проверка завершена.";
-            }finally{checking=false;if(Alive)SetCommands();}
+                if(!Alive||generation!=refreshGeneration||!Visible)return;PutTree(conversation);result.Text="Проверка завершена.";
+            }finally{checking=false;if(Alive){SetCommands();if(Visible&&refreshPending)openTimer.Start();}}
         }
         sealed class ApprovalWindow:NikaSWindow {
             internal void ApplyChrome(){InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);}
         }
         async void Approve(){
-            if(busy||checking||demo||Selected!=TreeRow)return;
+            if(busy||checking||refreshPending||demo||Selected!=TreeRow)return;
             using(var dialog=new ApprovalWindow{Text="Подтверждение комплекта дерева",Size=new Size(650,285),MinimumSize=new Size(550,250),
                 StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false}){
                 Brand.FormStyle(dialog);
@@ -137,19 +149,19 @@ namespace OfficeTools {
         }
         void SetCommands(){
             int i=Selected;var state=i<0||states==null||i>=states.Length?null:states[i];
-            install.Enabled=!busy&&!checking&&!demo&&Can(i,ExtensionAction.Install);
-            update.Enabled=!busy&&!checking&&!demo&&(Can(i,ExtensionAction.Update)||(state!=null&&state.Can(ExtensionAction.Recover)));
-            remove.Enabled=!busy&&!checking&&!demo&&Can(i,ExtensionAction.Remove);
-            approve.Visible=i==TreeRow;approve.Enabled=!busy&&!checking&&!demo&&i==TreeRow;
-            refresh.Enabled=!busy&&!checking;close.Enabled=!busy;
+            install.Enabled=!busy&&!checking&&!refreshPending&&!demo&&Can(i,ExtensionAction.Install);
+            update.Enabled=!busy&&!checking&&!refreshPending&&!demo&&(Can(i,ExtensionAction.Update)||(state!=null&&state.Can(ExtensionAction.Recover)));
+            remove.Enabled=!busy&&!checking&&!refreshPending&&!demo&&Can(i,ExtensionAction.Remove);
+            approve.Visible=i==TreeRow;approve.Enabled=!busy&&!checking&&!refreshPending&&!demo&&i==TreeRow;
+            refresh.Enabled=!busy&&!checking&&!refreshPending;close.Enabled=!busy;
             Brand.ButtonStyle(install,install.Enabled);Brand.ButtonStyle(update,!install.Enabled&&update.Enabled);
-            detail.Text=demo?"Демонстрационные данные. Команды установки отключены.":i==ExplorerRow?(explorer?.Detail??"Проверяется…"):i==TreeRow?(tree?.Detail??"Проверяется…"):state==null?(checking?"Проверяется…":"Выберите расширение."):String.IsNullOrWhiteSpace(state.Detail)?"Сохраните документы и закройте выбранное приложение Office перед изменением.":state.Detail;
+            detail.Text=refreshPending?"Сохранённые данные. Ожидается повторная проверка.":demo?"Демонстрационные данные. Команды установки отключены.":i==ExplorerRow?(explorer?.Detail??"Проверяется…"):i==TreeRow?(tree?.Detail??"Проверяется…"):state==null?(checking?"Проверяется…":"Выберите расширение."):String.IsNullOrWhiteSpace(state.Detail)?"Сохраните документы и закройте выбранное приложение Office перед изменением.":state.Detail;
             install.Text=i==TreeRow?"Включить эксперимент":"Установить";
             remove.Text=i==TreeRow?"Отключить и удалить":"Удалить";
             update.Text=i==TreeRow?"Переустановить эксперимент":state!=null&&state.State==ExtensionState.NeedsRecovery?"Восстановить":state!=null&&state.State==ExtensionState.Current?"Переустановить":"Обновить";
         }
         async void Execute(ExtensionAction action){
-            int i=Selected;if(busy||checking||demo||!Can(i,action))return;
+            int i=Selected;if(busy||checking||refreshPending||demo||!Can(i,action))return;
             if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}
             bool isExplorer=i==ExplorerRow,isTree=i==TreeRow;var spec=isExplorer||isTree?null:OfficeExtensions.Specs[i];
             string verb=action==ExtensionAction.Remove?"Удалить":action==ExtensionAction.Install?"Установить":action==ExtensionAction.Recover?"Восстановить":"Обновить / переустановить";

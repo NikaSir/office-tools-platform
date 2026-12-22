@@ -22,6 +22,8 @@ namespace OfficeTools {
         readonly TextBox name=new TextBox{Name="ProfileName",MaxLength=150};
         readonly NikaSSettingsChoice selector=new NikaSSettingsChoice{Name="ProfileSelector",DropDownStyle=ComboBoxStyle.DropDownList};
         readonly NikaSSettingsChoice autoSelector=new NikaSSettingsChoice{Name="AutoStartProfile",DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly NikaSSettingsChoice launchSelector=new NikaSSettingsChoice{Name="LaunchProfile",DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly NikaSSettingsCheckBox closeTools=new NikaSSettingsCheckBox{Name="CloseToolsOnExit",Text="При выходе закрывать запущенные Launcher приложения Office Tools",AutoSize=true,Styled=true};
         readonly CheckedListBox members=new CheckedListBox{Name="ProfileMembers",CheckOnClick=true,IntegralHeight=false};
         readonly NikaSSettingsCheckBox startup=new NikaSSettingsCheckBox{Name="Startup",Text="Запускать Launcher вместе с Windows",AutoSize=true,Styled=true};
         readonly TextBox search=new TextBox{Name="ProfileSearch",AccessibleName="Поиск приложений профиля"};
@@ -81,6 +83,8 @@ namespace OfficeTools {
             var hint=new Label{Text="Приложение может входить в несколько профилей. Ярлыки LNK исключены.",AutoSize=true,Margin=new Padding(0,0,0,12)};
             Row(bottom,hint);
             Row(bottom,Heading("Автозапуск"));
+            Row(bottom,new Label{Text="Профиль при обычном запуске Launcher",AutoSize=true,Margin=new Padding(0,0,0,4)});
+            launchSelector.Dock=DockStyle.Top;launchSelector.Margin=new Padding(0,0,0,9);launchSelector.AccessibleName="Профиль запуска Launcher";Row(bottom,launchSelector);
             startup.Checked=start;startup.Margin=new Padding(0,0,0,9);Row(bottom,startup);
             Row(bottom,new Label{Text="Профиль при входе в Windows",AutoSize=true,Margin=new Padding(0,0,0,4)});
             autoSelector.Dock=DockStyle.Top;autoSelector.Margin=new Padding(0,0,0,7);autoSelector.AccessibleName="Профиль автозапуска";Row(bottom,autoSelector);
@@ -97,6 +101,10 @@ namespace OfficeTools {
             tabs.TabPages.AddRange(new[]{general,profiles,outlook,components});
             profiles.Controls.Add(viewport);
             InfoPage(general,"Office Tools Launcher","Версия "+Brand.Version+"\nПриложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count);
+            var generalPanel=(TableLayoutPanel)general.Controls[0];closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);generalPanel.Controls.Add(closeTools,0,2);
+            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Если приложение не примет штатное закрытие или не имеет окна, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,3);
+            general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);closeTools.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
+            closeTools.CheckedChanged+=(s,e)=>draft.CloseToolsOnExit=closeTools.Checked;
             Label outlookInfo=InfoPage(outlook,"Классический Outlook","Управление запуском, удержанием и закрытием Outlook пока не активно.\n\nНаличие Outlook: ожидает проверки.");
             Label runtimeInfo=InfoPage(components,"Среда выполнения","Launcher использует .NET Framework 4.8.\nDesktop Runtime 10 x64: ожидает проверки.");
             bool outlookChecked=false,runtimeChecked=false;
@@ -149,6 +157,7 @@ namespace OfficeTools {
             name.TextChanged+=(s,e)=>{if(!updating&&current!=null){current.Name=name.Text;int at=selector.SelectedIndex;if(at>=0){updating=true;selector.Items[at]=current;selector.SelectedIndex=at;updating=false;}RebuildAuto();}};
             members.ItemCheck+=(s,e)=>{if(!updating&&current!=null){var id=((Member)members.Items[e.Index]).Entry.Id;current.EntryIds.RemoveAll(x=>x==id);if(e.NewValue==CheckState.Checked)current.EntryIds.Add(id);UpdateCount();UpdateStartupStatus();}};
             autoSelector.SelectedIndexChanged+=(s,e)=>{if(!updating){draft.AutoStartProfileId=(autoSelector.SelectedItem as Choice)?.Id;UpdateStartupStatus();}};
+            launchSelector.SelectedIndexChanged+=(s,e)=>{if(!updating)draft.LaunchProfileId=(launchSelector.SelectedItem as Choice)?.Id;};
             startup.CheckedChanged+=(s,e)=>UpdateStartupStatus();
             search.TextChanged+=(s,e)=>{if(!updating)FillMembers();};
             create.Click+=(s,e)=>{if(draft.Profiles.Count>=32)return;string unique="Новый профиль";int i=2;while(draft.Profiles.Any(p=>String.Equals(p.Name.Trim(),unique,StringComparison.OrdinalIgnoreCase)))unique="Новый профиль "+i++;var item=new LaunchProfile{Name=unique};draft.Profiles.Add(item);RebuildProfiles(item.Id);name.Focus();name.SelectAll();};
@@ -209,14 +218,16 @@ namespace OfficeTools {
             startupStatus.Text=!startup.Checked?"Автозапуск выключен. Выбранный профиль сохранится.":p==null?"При входе запустится только Launcher (в трее).":"При входе будет запущено приложений: "+p.EntryIds.Count;
         }
         void RebuildAuto(){
-            updating=true;autoSelector.Items.Clear();autoSelector.Items.Add(new Choice{Name="Не запускать профиль"});
-            foreach(var p in draft.Profiles)autoSelector.Items.Add(new Choice{Id=p.Id,Name=String.IsNullOrWhiteSpace(p.Name)?"(без имени)":p.Name});
+            updating=true;autoSelector.Items.Clear();launchSelector.Items.Clear();autoSelector.Items.Add(new Choice{Name="Не запускать профиль"});launchSelector.Items.Add(new Choice{Name="Не запускать профиль"});
+            foreach(var p in draft.Profiles){var label=String.IsNullOrWhiteSpace(p.Name)?"(без имени)":p.Name;autoSelector.Items.Add(new Choice{Id=p.Id,Name=label});launchSelector.Items.Add(new Choice{Id=p.Id,Name=label});}
             autoSelector.SelectedItem=autoSelector.Items.Cast<Choice>().FirstOrDefault(c=>c.Id==draft.AutoStartProfileId)??(Choice)autoSelector.Items[0];
+            launchSelector.SelectedItem=launchSelector.Items.Cast<Choice>().FirstOrDefault(c=>c.Id==draft.LaunchProfileId)??(Choice)launchSelector.Items[0];
             updating=false;UpdateStartupStatus();
         }
         internal void DeleteCurrent(){
             if(current==null)return;
             if(draft.AutoStartProfileId==current.Id)draft.AutoStartProfileId=null;
+            if(draft.LaunchProfileId==current.Id)draft.LaunchProfileId=null;
             draft.Profiles.Remove(current);RebuildProfiles(null);
         }
     }
