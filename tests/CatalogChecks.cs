@@ -77,6 +77,9 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
    tree.State=ConversationState.OtherOwned;tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta003")&&OutlookManager.CompatibleTickerVersion("0.4.56-beta004")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta004-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta005")&&
+       !OutlookManager.CompatibleTickerVersion(null),"Only explicitly verified Ticker candidates are compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
@@ -236,3 +239,4 @@ class CatalogChecks {
   }finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}
  }
 }
+

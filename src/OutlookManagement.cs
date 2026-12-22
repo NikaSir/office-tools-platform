@@ -54,6 +54,10 @@ namespace OfficeTools {
                 Thread.Sleep(Math.Min(100,Math.Max(1,milliseconds-(int)clock.ElapsedMilliseconds)));
             }while(true);
         }
+        internal static bool CompatibleTickerVersion(string value){
+            return String.Equals(value,"0.4.56-beta003",StringComparison.Ordinal)||
+                String.Equals(value,"0.4.56-beta004",StringComparison.Ordinal);
+        }
         internal static OutlookManager TryAcquire(Catalog config,out string status){
             status="Управление выключено";if(!config.ManageOutlook)return null;
             try{
@@ -61,8 +65,10 @@ namespace OfficeTools {
                 foreach(var spec in new[]{new[]{"OfficeAgenda.exe","0.1.1-beta001"},new[]{"OfficeMailTicker.exe","0.4.56-beta003"}}){
                     var eligible=config.Entries.Where(e=>e.Kind=="external-exe").Select(e=>new {Entry=e,Path=Layout.Resolve(Store.Root,e.Target)})
                         .Where(x=>String.Equals(Path.GetFileName(x.Path),spec[0],StringComparison.OrdinalIgnoreCase)&&OwnedTool.Eligible(Store.Root,x.Entry,x.Path)).ToArray();
-                    if(eligible.Length!=1||!FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion.StartsWith(spec[1],StringComparison.Ordinal)){
-                        status="Требуются совместимые Agenda и Ticker из комплекта beta010";return null;
+                    if(eligible.Length!=1 || !(spec[0]=="OfficeMailTicker.exe"
+                        ? CompatibleTickerVersion(FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion)
+                        : String.Equals(FileVersionInfo.GetVersionInfo(eligible[0].Path).ProductVersion,spec[1],StringComparison.Ordinal))){
+                        status="Требуются Agenda beta001 и Mail Ticker beta003 или beta004";return null;
                     }
                 }
                 bool created;
@@ -129,3 +135,4 @@ namespace OfficeTools {
         }
     }
 }
+
