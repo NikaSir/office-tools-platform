@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools {
     internal static class Brand {
-        internal const string Version="0.1.1-beta011";
+        internal const string Version="0.1.1-beta012";
         static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
@@ -65,8 +65,10 @@ namespace OfficeTools {
             if(SystemInformation.HighContrast)return;
             if(c is NikaSSettingsChoice choice){choice.Styled=true;}
             else if(c is ListView || c is TextBoxBase || c is ComboBox){c.BackColor=Color.White;c.ForeColor=Ink;}
+            else if(c is NikaSSettingsTabStrip.TabButton){}
             else if(c is Button)ButtonStyle((Button)c,false);
             else if(c is NikaSSettingsCheckBox checkbox){checkbox.Styled=!SystemInformation.HighContrast;}
+            else if(c is Label && c.Name=="DialogVersion"){c.ForeColor=NikaSColors.Secondary;}
             else if(c is Panel || c is Label || c is CheckBox){c.ForeColor=Ink;}
             foreach(Control child in c.Controls)Apply(child);
         }
@@ -99,3 +101,4 @@ namespace OfficeTools {
         }
     }
 }
+

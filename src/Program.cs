@@ -102,10 +102,11 @@ namespace OfficeTools {
             searchRow.Controls.Add(new Label{Text="Поиск приложений",AutoSize=true,Margin=new Padding(0,6,12,0)},0,0);
             search.Name="ApplicationSearch";search.Dock=DockStyle.Fill;search.AccessibleName="Поиск приложений";search.Margin=new Padding(0,2,0,2);searchRow.Controls.Add(search,1,0);root.Controls.Add(searchRow,0,1);
             var tabs=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Anchor=AnchorStyles.Left,WrapContents=false,Margin=Padding.Empty};
-            foreach(string label in new[]{"Все","Office Tools","MSOffice","Внешние"}){var key=label;var tab=AddButton(tabs,key,()=>{filter=key;page=0;StyleTabs();QueueVisible();RefreshItems();});tab.Tag=key;filters.Add(tab);}
+            foreach(string label in new[]{"Все","Office Tools","MSOffice","Внешние"}){var key=label;var tab=new NikaSSettingsTabStrip.TabButton{Text=key,Tag=key};tab.Click+=(s,e)=>{filter=key;page=0;StyleTabs();QueueVisible();RefreshItems();};tabs.Controls.Add(tab);filters.Add(tab);}
             var tabBar=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,12)};tabBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            tabs.Margin=Padding.Empty;tabBar.Controls.Add(tabs,0,0);
+            tabs.Name="LauncherFilterStrip";tabs.Margin=Padding.Empty;tabBar.Controls.Add(tabs,0,0);
+            tabBar.Paint+=(s,e)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(NikaSColors.Border))e.Graphics.DrawLine(pen,0,tabBar.ClientSize.Height-1,tabBar.ClientSize.Width-1,tabBar.ClientSize.Height-1);};
             var viewBar=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=false,Anchor=AnchorStyles.Right,Margin=Padding.Empty};
             viewButton=AddButton(viewBar,tableMode?"Карточки":"Таблица",()=>SwitchView());viewButton.Name="ViewToggle";tabBar.Controls.Add(viewBar,1,0);root.Controls.Add(tabBar,0,2);
             var content=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)};
@@ -116,7 +117,8 @@ namespace OfficeTools {
             list.SelectedIndexChanged+=(sender,args)=>{if(!refreshing&&list.SelectedItems.Count>0)selectedId=((Entry)list.SelectedItems[0].Tag).Id;};
             foreach(Control drop in new Control[]{cards,list}){drop.DragEnter+=(sender,args)=>{if(args.Data.GetDataPresent(DataFormats.FileDrop))args.Effect=DragDropEffects.Copy;};drop.DragDrop+=(sender,args)=>{var paths=(string[])args.Data.GetData(DataFormats.FileDrop);foreach(var path in paths.Take(20))Add(path);};}
             content.Controls.Add(list);content.Controls.Add(cards);list.Visible=tableMode;cards.Visible=!tableMode;if(tableMode)list.BringToFront();else cards.BringToFront();root.Controls.Add(content,0,3);
-            var foot=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=new Padding(0,12,0,0)};
+            var foot=new FlowLayoutPanel{Name="LauncherFooter",Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=new Padding(0,12,0,0),Padding=new Padding(0,8,0,0)};
+            foot.Paint+=(s,e)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(NikaSColors.Border))e.Graphics.DrawLine(pen,0,0,foot.ClientSize.Width-1,0);};
             status.AutoSize=true;status.Margin=new Padding(0,10,12,0);foot.Controls.Add(status);foot.Controls.Add(prevPage);foot.Controls.Add(pageLabel);foot.Controls.Add(nextPage);root.Controls.Add(foot,0,4);Controls.Add(root);
             prevPage.Click+=(sender,args)=>{if(page>0){page--;RefreshItems();}};nextPage.Click+=(sender,args)=>{page++;RefreshItems();};
             cardMenu.Items.Add("Запустить",null,(sender,args)=>LaunchSelected());cardMenu.Items.Add("Изменить",null,(sender,args)=>Edit());cardMenu.Items.Add("Удалить запись",null,(sender,args)=>Remove());
@@ -167,7 +169,7 @@ namespace OfficeTools {
         }
         Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new NikaSSettingsButton{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
         int Px(int logical){return Math.Max(1,(int)Math.Round(logical*DeviceDpi/96.0));}
-        void StyleTabs(){foreach(var tab in filters){Brand.ButtonStyle(tab,false);var selected=String.Equals((string)tab.Tag,filter);if(tab is NikaSSettingsButton styled){styled.SelectedTab=selected;styled.Invalidate();}tab.AccessibleName=tab.Text+(selected?" (выбрано)":"");}}
+        void StyleTabs(){foreach(var tab in filters){var selected=String.Equals((string)tab.Tag,filter);if(tab is NikaSSettingsTabStrip.TabButton styled){styled.Selected=selected;styled.TabStop=true;styled.Invalidate();}tab.AccessibleName=tab.Text+(selected?" (выбрано)":"");}}
         static void ActivateWindow(Form window){
             if(window.WindowState==FormWindowState.Minimized)window.WindowState=FormWindowState.Normal;
             window.Activate();window.BringToFront();
@@ -477,3 +479,4 @@ namespace OfficeTools {
         static void Row(TableLayoutPanel grid,string label,Control c){int r=grid.RowCount++;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new Padding(3,8,3,3)},0,r);c.Dock=DockStyle.Fill;grid.Controls.Add(c,1,r);}
     }
 }
+

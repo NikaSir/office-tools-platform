@@ -7,9 +7,9 @@ using System.Windows.Forms;
 namespace OfficeTools {
     internal static class DialogChrome {
         internal static TableLayoutPanel Footer(Button ok,Button cancel){
-            var bar=new TableLayoutPanel{Name="DialogFooter",Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=1,Padding=new Padding(16,8,16,8)};
+            var bar=new TableLayoutPanel{Name="DialogFooter",Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=1,Padding=new Padding(24,8,24,8)};
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var version=new Label{Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Anchor=AnchorStyles.Left};
+            var version=new Label{Name="DialogVersion",Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Anchor=AnchorStyles.Left};
             bar.Controls.Add(version,0,0);
             var commands=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,WrapContents=false,Margin=Padding.Empty};
             if(cancel!=null){cancel.MinimumSize=new Size(94,36);commands.Controls.Add(cancel);}
@@ -34,7 +34,7 @@ namespace OfficeTools {
         readonly NikaSSettingsButton create=new NikaSSettingsButton{Name="NewProfile",Text="+ Создать",AutoSize=true};
         readonly NikaSSettingsButton delete=new NikaSSettingsButton{Name="DeleteProfile",Text="Удалить",AutoSize=true};
         readonly Catalog draft;
-        readonly TabControl tabs=new TabControl{Name="SettingsTabs",Dock=DockStyle.Fill};
+        readonly NikaSSettingsPages tabs=new NikaSSettingsPages{Name="SettingsTabs",Dock=DockStyle.Fill};
         LaunchProfile current;
         bool updating;
         sealed class Member {
@@ -54,7 +54,7 @@ namespace OfficeTools {
             // The scroll viewport owns all content. Only the application list grows; footer is outside it.
             // At small monitor heights the entire body can scroll, never clip the last combo box.
             var viewport=new Panel{Name="ProfileViewport",Dock=DockStyle.Fill,AutoScroll=true};
-            var body=new TableLayoutPanel{Name="ProfileBody",Dock=DockStyle.Top,ColumnCount=1,RowCount=3,Padding=new Padding(22,16,22,18),Margin=Padding.Empty};
+            var body=new TableLayoutPanel{Name="ProfileBody",Dock=DockStyle.Top,ColumnCount=1,RowCount=3,Padding=new Padding(24,16,24,18),Margin=Padding.Empty};
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             TableLayoutPanel Section(string sectionName){
@@ -123,7 +123,7 @@ namespace OfficeTools {
                 new NikaSSettingsCheckBox{Name="HoldOutlook",Text="Удерживать Outlook запущенным",Checked=draft.HoldOutlook},
                 new NikaSSettingsCheckBox{Name="RecoverOutlook",Text="Восстанавливать после подтверждённого сбоя",Checked=draft.RecoverOutlook},
                 new NikaSSettingsCheckBox{Name="CloseOutlook",Text="Завершать собственный Outlook при выходе",Checked=draft.CloseOutlook}};
-            int outlookRow=3;foreach(var option in outlookOptions){option.AutoSize=true;option.Styled=true;option.Enabled=manage.Checked;outlookPanel.Controls.Add(option,0,outlookRow++);}
+            int outlookRow=3;foreach(var option in outlookOptions){option.AutoSize=true;option.Margin=new Padding(3,5,3,5);option.Styled=true;option.Enabled=manage.Checked;outlookPanel.Controls.Add(option,0,outlookRow++);}
             manage.CheckedChanged+=(s,e)=>{draft.ManageOutlook=manage.Checked;foreach(var option in outlookOptions)option.Enabled=manage.Checked;};
             outlookOptions[0].CheckedChanged+=(s,e)=>draft.StartOutlook=outlookOptions[0].Checked;
             outlookOptions[1].CheckedChanged+=(s,e)=>draft.MinimizeOutlook=outlookOptions[1].Checked;
@@ -164,7 +164,10 @@ namespace OfficeTools {
                 var second=runtimeFirst?CheckOutlook():CheckRuntime();
                 await Task.WhenAll(first,second);
             };
-            Controls.Add(tabs);Controls.Add(DialogChrome.Footer(ok,cancel));CancelButton=cancel;AcceptButton=ok;
+            tabs.Font=Font;
+            tabs.Styled=!SystemInformation.HighContrast;
+            var tabStrip=new NikaSSettingsTabStrip(tabs){Name="SettingsTabStrip",Visible=tabs.Styled};
+            Controls.Add(tabs);Controls.Add(DialogChrome.Footer(ok,cancel));Controls.Add(tabStrip);CancelButton=cancel;AcceptButton=ok;
             bool sizing=false;
             void FitBody(){
                 if(sizing||viewport.ClientSize.Width<=0)return;sizing=true;
@@ -199,7 +202,7 @@ namespace OfficeTools {
         }
         internal void SelectSection(int index){tabs.SelectedIndex=Math.Max(0,Math.Min(3,index));}
         static Label InfoPage(TabPage page,string heading,string value){
-            var panel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(22,16,22,18)};
+            var panel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             panel.Controls.Add(new Label{Text=heading,AutoSize=true,Font=new Font("Segoe UI Semibold",12)},0,0);
             var label=new Label{Name=page.Text=="Microsoft Outlook"?"OutlookInfo":page.Text=="Компоненты и Runtime"?"RuntimeInfo":"GeneralInfo",Text=value,AutoSize=true,Margin=new Padding(0,12,0,0)};
@@ -259,3 +262,4 @@ namespace OfficeTools {
         }
     }
 }
+

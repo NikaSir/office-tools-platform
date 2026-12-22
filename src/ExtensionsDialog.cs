@@ -38,11 +38,12 @@ namespace OfficeTools {
             this.inspectExplorer=inspectExplorer??(()=>ExplorerExtension.ReadState(root));
             this.inspectTree=inspectTree??(pin=>ConversationExtension.Inspect(root,pin));
             Text="Расширения Office";Icon=icon;Size=new Size(920,560);MinimumSize=new Size(700,470);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
-            var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(20,16,20,12)};
+            var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(24,16,24,18)};
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,90));body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
             body.Controls.Add(new Label{Text="Управление расширениями Office Tools",AutoSize=true,Font=new Font("Segoe UI Semibold",12F),Margin=new Padding(0,0,0,10)},0,0);
+            if(!SystemInformation.HighContrast)list.BorderStyle=BorderStyle.None;
             list.Columns.Add("Расширение",240);list.Columns.Add("Состояние",320);list.Columns.Add("Комплект",145);
             body.Controls.Add(list,0,1);body.Controls.Add(detail,0,2);
             var commands=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=Padding.Empty};
@@ -181,3 +182,4 @@ namespace OfficeTools {
         }
     }
 }
+

@@ -49,6 +49,20 @@ namespace OfficeTools {
             Check(underlay.Left==0&&underlay.Top==0&&underlay.Width==form.ClientSize.Width&&underlay.Bottom==header.Bottom,"Header must fill top and side window margins");
             Check(header.Font.FontFamily.Name=="Segoe UI","Header font family differs");
         }
+        static void CheckFlatTabs(Control strip,int selected){
+            var buttons=strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ToArray();
+            Check(buttons.Length==4,"Expected four flat tabs");
+            Check(buttons.Count(b=>b.Selected)==1&&buttons[selected].Selected,"Flat tab selection incorrect");
+            foreach(var b in buttons){
+                Check(b.Visible&&b.Width>0&&b.Height>=30,"Flat tab hidden or too small");
+                Check(strip.ClientRectangle.Contains(b.Bounds),"Flat tab clipped");
+                if(!SystemInformation.HighContrast)using(var bmp=new Bitmap(b.Width,b.Height)){
+                    b.DrawToBitmap(bmp,b.ClientRectangle);
+                    var pixel=bmp.GetPixel(b.Width/2,b.Height-1);
+                    Check(pixel.ToArgb()==(b.Selected?NikaSColors.Action:NikaSColors.Surface).ToArgb(),"Flat tab underline or surface differs from contract");
+                }
+            }
+        }
         static void Cards(FlowLayoutPanel panel,int count){
             var buttons=panel.Controls.OfType<Button>().ToArray();Check(buttons.Length==count,"Wrong card count "+buttons.Length);
             foreach(var b in buttons){Check(b.IsHandleCreated,"No card handle");Check(b.Image!=null,"Missing artwork");using(var bmp=new Bitmap(b.Image)){Check(bmp.Width>20,"Invalid artwork");Check(Enumerable.Range(0,bmp.Width).Any(x=>Enumerable.Range(0,bmp.Height).Any(y=>bmp.GetPixel(x,y).A>0)),"Empty artwork");}Check(b.Width>0&&b.Height>0,"Card has no bounds");}
@@ -81,7 +95,7 @@ namespace OfficeTools {
                     var startMethod=typeof(Launcher).GetMethod("StartInBackground",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);Check(startMethod!=null,"Launcher must have a separate background startup");startMethod.Invoke(form,null);Pump();Check(!form.Visible&&form.PresentationCount==0,"Initial startup must not show main window");
                     form.Text="Office Tools Launcher — демонстрационный каталог";form.ShowPrepared(false);WaitForPresentation(form);Check(form.PresentationCount==1,"Main prepared presentation missing");CheckWindowStyle(form);
                     var cards=Find<FlowLayoutPanel>(form,"ApplicationCards");var list=Find<ListView>(form,"ApplicationTable");var search=Find<TextBox>(form,"ApplicationSearch");var toggle=Find<Button>(form,"ViewToggle");
-                    Cards(cards,3);Check(cards.Visible&&!list.Visible,"Default view is not cards");
+                    Cards(cards,3);Check(cards.Visible&&!list.Visible,"Default view is not cards");CheckFlatTabs(Find<FlowLayoutPanel>(form,"LauncherFilterStrip"),1);
                     Check(Walk(form).OfType<Button>().Single(b=>b.Text=="Office Tools").AccessibleName.Contains("выбрано"),"Default category is not Office Tools");
                     Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,5);
                     search.Text="Agenda";Pump();Cards(cards,1);
@@ -93,19 +107,19 @@ namespace OfficeTools {
                     Walk(form).OfType<Button>().Single(b=>b.Text=="Все").PerformClick();Pump();Cards(cards,5);
                     toggle.PerformClick();Pump();Check(list.Visible&&!cards.Visible&&list.Items.Count==5,"Table view broken");
                     toggle.PerformClick();Pump();Cards(cards,5);
-                    form.Size=new Size(650,430);Pump();Cards(cards,5);CheckWindowStyle(form);
+                    form.Size=new Size(650,430);Pump();Cards(cards,5);CheckWindowStyle(form);CheckFlatTabs(Find<FlowLayoutPanel>(form,"LauncherFilterStrip"),0);
                     form.Size=new Size(880,620);Pump();Cards(cards,5);CheckWindowStyle(form);
                     var header=Find<TableLayoutPanel>(form,"NikaSHeader");Check(header.Visible&&header.Height>30,"NikaS header missing");
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta011-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta012-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta011","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta012","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         extensionsList.Items[3].Selected=true;Pump();
                         Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
@@ -155,14 +169,23 @@ namespace OfficeTools {
                         Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
                         Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
-                        var tabs=Find<TabControl>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
+                        var tabs=Find<NikaSSettingsPages>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
+                        if(!SystemInformation.HighContrast){
+                            var strip=Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip");
+                            Check(tabs.DisplayRectangle==tabs.ClientRectangle,"Settings contains a native tab frame");
+                            CheckFlatTabs(strip,1);
+                            strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ElementAt(2).PerformClick();Pump();
+                            Check(tabs.SelectedIndex==2,"Flat tab click does not switch settings");
+                            CheckFlatTabs(strip,2);
+                            tabs.SelectedIndex=1;Pump();
+                        }
                         foreach(var page in new[]{0,2,3,1}){tabs.SelectedIndex=page;Pump();}
                         tabs.SelectedIndex=2;Pump();Check(profile.Controls.Find("ManageOutlook",true).OfType<CheckBox>().Count()==1,"Outlook lifecycle must be configurable in Launcher");var manage=Find<CheckBox>(profile,"ManageOutlook");Check(!manage.Checked,"Outlook management must be explicit");manage.Checked=true;Pump();var startOutlook=Find<CheckBox>(profile,"StartOutlook");Check(startOutlook.Enabled&&!startOutlook.Checked,"Outlook start opt-in");startOutlook.Checked=true;tabs.SelectedIndex=0;Pump();tabs.SelectedIndex=2;Pump();Check(startOutlook.Checked,"Outlook draft not retained");
                         tabs.SelectedIndex=0;Pump();Check(profile.Controls.Find("AnimationDuration",true).OfType<NumericUpDown>().Count()==1,"Animation duration must be adjustable");var duration=Find<NumericUpDown>(profile,"AnimationDuration");Check(!duration.Enabled&&duration.Value==300,"Default duration and disabled state");Find<CheckBox>(profile,"AnimateWindows").Checked=true;Pump();Check(duration.Enabled,"Duration must be editable when animation enabled");duration.Value=650;tabs.SelectedIndex=1;Pump();tabs.SelectedIndex=0;Pump();Check(duration.Value==650&&profile.Result.AnimationDurationMs==650,"Duration survives tab exchange");Find<CheckBox>(profile,"AnimateWindows").Checked=false;Pump();Check(!duration.Enabled&&duration.Value==650,"Disabling animation retains duration");Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;Find<CheckBox>(profile,"AnimateWindows").Checked=true;Capture(profile,prefix+"settings.png");tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.AnimateWindows&&profile.Result.LaunchProfileId==second.Id,"Lifecycle/animation draft lost on tab exchange");
                         Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
-                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);
+                        profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);if(!SystemInformation.HighContrast)CheckFlatTabs(Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip"),1);
                         var viewport=Find<Panel>(profile,"ProfileViewport");
                         if(viewport.VerticalScroll.Visible){viewport.ScrollControlIntoView(Find<Label>(profile,"StartupStatus"));Pump();Check(viewport.RectangleToScreen(viewport.ClientRectangle).Contains(auto.RectangleToScreen(auto.ClientRectangle)),"Autostart must scroll fully into view");viewport.AutoScrollPosition=Point.Empty;Pump();}
                         Capture(profile,prefix+"profile-small.png");
@@ -229,3 +252,4 @@ namespace OfficeTools {
         }
     }
 }
+

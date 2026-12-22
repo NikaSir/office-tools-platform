@@ -25,7 +25,10 @@
     "bodyFamily": "Segoe UI",
     "headerFamily": "Segoe UI Semibold",
     "headerPt": 14.5,
-    "bodyPt": [10, 11],
+    "bodyPt": [
+      10,
+      11
+    ],
     "secondaryPt": 9,
     "trayMenuPt": 10
   },
@@ -33,28 +36,66 @@
     "headerHeight": 53,
     "headerIcon": 33,
     "headerIconColumn": 43,
-    "headerSidePadding": [17, 10],
+    "headerSidePadding": [
+      17,
+      10
+    ],
     "headerCaptionButtonColumn": 36,
     "resizeInset": 6,
     "resizeGrip": 16,
     "buttonRadius": 7,
     "cardRadius": 12,
     "workspacePadding": 24,
-    "cardSize": [158, 168],
+    "cardSize": [
+      158,
+      168
+    ],
     "cardGap": 12,
-    "cardIcon": 48
+    "cardIcon": 48,
+    "tabHeightMin": 38,
+    "tabUnderline": 3,
+    "tabHorizontalPadding": 10,
+    "footerHorizontalPadding": 24
   },
   "icons": {
-    "launcher": {"color": "#2563EB", "glyph": "four-rings"},
-    "agenda": {"color": "#2B63B1", "glyph": "calendar"},
-    "ticker": {"color": "#16857D", "glyph": "envelope"},
-    "link": {"color": "#B88520", "glyph": "chain-link"},
-    "icoSizesPx": [16,20,24,32,40,48,64,128,256]
+    "launcher": {
+      "color": "#2563EB",
+      "glyph": "four-rings"
+    },
+    "agenda": {
+      "color": "#2B63B1",
+      "glyph": "calendar"
+    },
+    "ticker": {
+      "color": "#16857D",
+      "glyph": "envelope"
+    },
+    "link": {
+      "color": "#B88520",
+      "glyph": "chain-link"
+    },
+    "icoSizesPx": [
+      16,
+      20,
+      24,
+      32,
+      40,
+      48,
+      64,
+      128,
+      256
+    ]
   },
   "acceptance": {
     "visualLightApproved": true,
     "commonDarkThemeApproved": false,
     "functionalReleaseApproved": false,
-    "requiredDpiPercent": [100,125,150,200]
-  }
+    "requiredDpiPercent": [
+      100,
+      125,
+      150,
+      200
+    ]
+  },
+  "clarified": "2026-12-22"
 }
