@@ -29,8 +29,8 @@ namespace OfficeTools {
     // Only the exact Ticker candidate implements protocol 1. No discovery, download,
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
-        internal const string Version="0.4.56-beta011";
-        internal const string ApprovedManifest="db4b6dd6c1737b159aee879d146c1b5939e0009c382858a22a1d2aa666f43bec";
+        internal const string Version="0.4.56-beta012";
+        internal const string ApprovedManifest="0147dbcc2bb9d68e3bcf9def3272dca51bcff4cfdff11036f63af82155a94f20";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={
@@ -83,7 +83,7 @@ namespace OfficeTools {
             internal Verified(string root,string pin) {
                 Exe=Path.Combine(DirectoryPath(root),Names[0]);
                 try {
-                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta027.");
+                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta028.");
                     pin=ApprovedManifest;
                     for(int i=0;i<Names.Length;i++)files[i]=OpenLocal(Path.Combine(DirectoryPath(root),Names[i]));
                     if(!MatchManifest(files[3],files[0],files[1],files[2],pin))

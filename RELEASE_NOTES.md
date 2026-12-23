@@ -1,3 +1,7 @@
+# Office Launcher 0.1.1-beta028
+
+Agenda 0.1.1-beta008 и Mail Ticker 0.4.56-beta012 используют утверждённые фирменные ресурсы Launcher; статусные значки независимы. Восстановлена совместимость управления Outlook с Agenda beta007/008; закреплён новый манифест Mail Ticker. Add-in beta009 без изменений. Испытательный выпуск.
+
 # Office Launcher 0.1.1-beta027
 
 Agenda 0.1.1-beta007 — выбор способа подключения ВКС, прямой запуск Jitsi Meet и TrueConf, резервная исходная ссылка. МТС Линк / Webinar, Телемост, Google Meet и iMind открываются по исходной ссылке. Add-in beta009 и Ticker beta011 неизменны. Испытательный выпуск.
