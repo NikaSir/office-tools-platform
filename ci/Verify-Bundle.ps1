@@ -37,7 +37,7 @@ function Call-Static($type,[string]$name,[object[]]$arguments) {
     catch { throw $_.Exception.GetBaseException() }
 }
 function Read-Module([string]$setup,[string]$hostName) {
-    $assembly=[Reflection.Assembly]::LoadFile($setup)
+    $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
     $resource=$assembly.GetManifestResourceStream("OfficeTools.Addin.$hostName.dll")
     Demand ($null -ne $resource) "Missing embedded $hostName module"
     $memory=New-Object IO.MemoryStream
@@ -49,7 +49,7 @@ function Verify-Binaries([string]$root,[bool]$Negative=$false) {
     $setup=Join-Path $root 'Extensions/Office Tools Add-in/OfficeToolsAddinSetup.exe'
     $ticker=Join-Path $root 'Apps/Office Mail Ticker'
     $agenda=Join-Path $root 'Apps/Office Agenda'
-    $assembly=[Reflection.Assembly]::LoadFile($launcher)
+    $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($launcher))
     $extensions=$assembly.GetType('OfficeTools.OfficeExtensions',$true)
     $conversation=$assembly.GetType('OfficeTools.ConversationExtension',$true)
     $manager=$assembly.GetType('OfficeTools.OutlookManager',$true)
@@ -94,7 +94,7 @@ function Verify-Binaries([string]$root,[bool]$Negative=$false) {
                 Write-Host "Rejected deliberately altered $name"
             } finally { [IO.File]::WriteAllBytes($test.Path,$bytes) }
         }
-        # The loaded setup PE may remain locked by CLR, so test its integrity in a separate directory.
+        # Test a changed installer in an independent directory, leaving the verified package untouched.
         $badRoot=Join-Path $work 'bad-installer'
         $badDest=Join-Path $badRoot 'Extensions/Office Tools Add-in'
         New-Item $badDest -ItemType Directory -Force | Out-Null
