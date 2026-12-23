@@ -4,6 +4,6 @@ using System.Reflection;
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("0.1.1.0")]
 [assembly: AssemblyFileVersion("0.1.1.30")]
-[assembly: AssemblyInformationalVersion("0.1.1-beta030")]
+[assembly: AssemblyInformationalVersion("0.1.1-beta031")]
 
 

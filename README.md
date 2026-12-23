@@ -1,3 +1,5 @@
+> Office Launcher 0.1.1-beta031: компактная форма настройки серверов ВКС из Agenda beta011, без изменений логики подключения.
+
 > Office Launcher 0.1.1-beta030: Agenda beta010 поддерживает несколько серверов TrueConf разных организаций с независимым разрешением коротких ссылок. Add-in beta009 и Ticker beta012 без изменений.
 
 > Office Launcher 0.1.1-beta029: Agenda beta009 разделяет «Ссылки ВКС» и «Запуск ВКС»; сохранена совместимость с прежними версиями. Add-in beta009 и Ticker beta012 без изменений.
@@ -37,7 +39,7 @@
 
 # Office Launcher / Office Tools Platform
 
-**0.1.1-beta030 — испытательный выпуск (стабильный 0.1.0 сохранён)**, Windows x64, .NET Framework 4.8 или совместимая более новая версия Framework. Отдельная .NET Desktop Runtime 10 нужна только компактной Office Agenda, а не Launcher.
+**0.1.1-beta031 — испытательный выпуск (стабильный 0.1.0 сохранён)**, Windows x64, .NET Framework 4.8 или совместимая более новая версия Framework. Отдельная .NET Desktop Runtime 10 нужна только компактной Office Agenda, а не Launcher.
 
 ## Оформление NikaS
 
