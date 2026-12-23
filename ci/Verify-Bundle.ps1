@@ -28,7 +28,12 @@ function Copy-Contents([string]$source,[string]$dest) {
 function Call-Static($type,[string]$name,[object[]]$arguments) {
     $method=$type.GetMethod($name,[Reflection.BindingFlags]'Static,NonPublic,Public')
     Demand ($null -ne $method) "Required verifier missing: $name"
-    try { return $method.Invoke($null,$arguments) }
+    # All release verifiers take exactly one string. Explicitly unbox PSObject
+    # wrappers before invoking Framework reflection from Windows PowerShell.
+    Demand ($arguments.Count -eq 1) "Unexpected verifier parameter count: $name"
+    $raw=New-Object 'System.Object[]' 1
+    $raw[0]=[string]$arguments[0].PSObject.BaseObject
+    try { return $method.Invoke($null,$raw) }
     catch { throw $_.Exception.GetBaseException() }
 }
 function Read-Module([string]$setup,[string]$hostName) {
