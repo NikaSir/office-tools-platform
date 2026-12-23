@@ -31,9 +31,9 @@ namespace OfficeTools {
         }
     }
     internal static class OfficeExtensions {
-        internal const string Version="1.0.0-beta009";
+        internal const string Version="1.0.0-beta010";
         // Pinned exact installer emitted by the reviewed office-link candidate CI.
-        internal const string InstallerHash="7f24d38948cb6d6d2f9589534a5dde284ae5322ac019680fed185925cb1a7ddb";
+        internal const string InstallerHash="33d5d5f6891ab479f588a959421f55fbd7e5a20bb0ed89d40f470e2825392e71";
         internal static readonly ExtensionSpec[] Specs={
             new ExtensionSpec("Word","WINWORD","{9432D97B-45C0-49CA-8772-5B5E4F6F8137}"),
             new ExtensionSpec("Outlook","OUTLOOK","{6C1AE129-55C6-46DA-95D2-41DC4AED5360}")
@@ -51,9 +51,11 @@ namespace OfficeTools {
             var path=spec.InstallerPath(root);
             if(!Ordinary(path))throw new IOException("Нет локального установщика Office Tools Add-in "+Version+".");
             var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
-            try{if(!MatchesHash(stream,InstallerHash))throw new IOException("Контрольная сумма установщика не совпадает. Запуск запрещён.");return stream;}
+            try{if(!MatchesHash(stream,InstallerHash))throw new IOException("OfficeToolsAddinSetup.exe: контрольная сумма не совпадает. Запуск запрещён.");return stream;}
             catch{stream.Dispose();throw;}
         }
+        // Read-only gate uses the very same verifier as registration.
+        internal static void VerifyPackageAt(string root) { using(var stream=OpenVerified(root,Specs[1])){} }
         internal static bool Running(ExtensionSpec spec) {
             var processes=Process.GetProcessesByName(spec.ProcessName);
             try{return processes.Length!=0;}

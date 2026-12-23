@@ -47,19 +47,24 @@ namespace OfficeTools {
         // Independent expected digest is explicitly supplied from the reviewed CI summary,
         // never read from the package or automatically accepted from locally computed data.
         internal static bool MatchManifest(Stream manifest,Stream exe,Stream dll,Stream config,string expected) {
-            if(!ValidDigest(expected)||manifest.Length!=488)return false;
+            return ManifestFailure(manifest,exe,dll,config,expected)==null;
+        }
+        static string ManifestFailure(Stream manifest,Stream exe,Stream dll,Stream config,string expected) {
+            if(!ValidDigest(expected)||manifest.Length!=488)return ManifestName+": неверный размер или контрольная сумма.";
             manifest.Position=0;
-            if(!OfficeExtensions.MatchesHash(manifest,expected))return false;
+            if(!OfficeExtensions.MatchesHash(manifest,expected))return ManifestName+": контрольная сумма не совпадает.";
             manifest.Position=0;
             using(var reader=new BinaryReader(manifest,Encoding.ASCII,true)) {
-                if(Encoding.ASCII.GetString(reader.ReadBytes(8))!="OMTSEC01")return false;
+                if(Encoding.ASCII.GetString(reader.ReadBytes(8))!="OMTSEC01")return ManifestName+": неверный формат.";
+                int index=0;
                 foreach(var stream in new[]{exe,dll,config}) {
                     string hash=BitConverter.ToString(reader.ReadBytes(32)).Replace("-","");
                     stream.Position=0;
-                    if(!OfficeExtensions.MatchesHash(stream,hash))return false;
+                    if(!OfficeExtensions.MatchesHash(stream,hash))return Names[index]+": контрольная сумма не совпадает.";
+                    index++;
                 }
             }
-            return true;
+            return null;
         }
 
         static FileStream OpenLocal(string path) {
@@ -83,11 +88,11 @@ namespace OfficeTools {
             internal Verified(string root,string pin) {
                 Exe=Path.Combine(DirectoryPath(root),Names[0]);
                 try {
-                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta030.");
+                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta032.");
                     pin=ApprovedManifest;
                     for(int i=0;i<Names.Length;i++)files[i]=OpenLocal(Path.Combine(DirectoryPath(root),Names[i]));
-                    if(!MatchManifest(files[3],files[0],files[1],files[2],pin))
-                        throw new IOException("Контрольная сумма манифеста или файла комплекта не совпадает. Запуск запрещён.");
+                    string failure=ManifestFailure(files[3],files[0],files[1],files[2],pin);
+                    if(failure!=null)throw new IOException(failure+" Запуск запрещён.");
                     var exe=AssemblyName.GetAssemblyName(Exe);
                     var dll=AssemblyName.GetAssemblyName(files[1].Name);
                     if(exe.Name!="OfficeMailTicker"||exe.Version!=new System.Version(0,4,56,0)||
@@ -98,6 +103,8 @@ namespace OfficeTools {
             }
             public void Dispose(){foreach(var stream in files)if(stream!=null)stream.Dispose();}
         }
+
+        internal static void VerifyPackageAt(string root) { using(var package=new Verified(root,null)){} }
 
         // Passive inspection also prevents migration to the unified Outlook add-in
         // while any separate tree registration (even partial/foreign) exists.
