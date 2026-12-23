@@ -55,7 +55,7 @@ namespace OfficeTools {
             }while(true);
         }
         internal static bool CompatibleTickerVersion(string value){
-            return String.Equals(value,"0.4.56-beta010",StringComparison.Ordinal);
+            return String.Equals(value,"0.4.56-beta011",StringComparison.Ordinal);
         }
         // The SDK embeds SourceRevisionId in ProductVersion for the compact Agenda build.
         // Match only the intended prerelease and an optional full hexadecimal Git revision.
@@ -71,7 +71,7 @@ namespace OfficeTools {
             status="Управление выключено";if(!config.ManageOutlook)return null;
             try{
                 if(ClientsRunning()){status="Закройте Agenda и Ticker и перезапустите Launcher";return null;}
-                foreach(var spec in new[]{new[]{"OfficeAgenda.exe","0.1.1-beta004"},new[]{"OfficeMailTicker.exe","0.4.56-beta010"}}){
+                foreach(var spec in new[]{new[]{"OfficeAgenda.exe","0.1.1-beta004"},new[]{"OfficeMailTicker.exe","0.4.56-beta011"}}){
                     var matches=config.Entries.Where(e=>e.Kind=="external-exe").Select(e=>new {Entry=e,Path=Layout.Resolve(Store.Root,e.Target)})
                         .Where(x=>String.Equals(Path.GetFileName(x.Path),spec[0],StringComparison.OrdinalIgnoreCase)).ToArray();
                     var eligible=matches.Where(x=>OwnedTool.Eligible(Store.Root,x.Entry,x.Path)).ToArray();
