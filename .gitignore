@@ -1,9 +1,0 @@
-build/
-dist/
-.vs/
-bin/
-obj/
-*.user
-*.suo
-*.pfx
-*.snk
