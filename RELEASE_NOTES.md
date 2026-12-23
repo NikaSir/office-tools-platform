@@ -1,3 +1,7 @@
+# Office Launcher 0.1.1-beta027
+
+Agenda 0.1.1-beta007 — выбор способа подключения ВКС, прямой запуск Jitsi Meet и TrueConf, резервная исходная ссылка. МТС Линк / Webinar, Телемост, Google Meet и iMind открываются по исходной ссылке. Add-in beta009 и Ticker beta011 неизменны. Испытательный выпуск.
+
 # Office Launcher 0.1.1-beta026
 
 Agenda 0.1.1-beta006 (CI 51322648422) — прямое подключение TrueConf, браузерный резерв; Add-in 1.0.0-beta009 (CI 51323077623) — четыре чётких значка выгрузки. Mail Ticker beta011 неизменён. Испытательный выпуск.

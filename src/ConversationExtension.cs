@@ -83,7 +83,7 @@ namespace OfficeTools {
             internal Verified(string root,string pin) {
                 Exe=Path.Combine(DirectoryPath(root),Names[0]);
                 try {
-                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta026.");
+                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta027.");
                     pin=ApprovedManifest;
                     for(int i=0;i<Names.Length;i++)files[i]=OpenLocal(Path.Combine(DirectoryPath(root),Names[i]));
                     if(!MatchManifest(files[3],files[0],files[1],files[2],pin))
