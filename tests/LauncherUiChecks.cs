@@ -140,25 +140,34 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta032-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta033-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
-                        Check(extensionsList.Items.Count==4,"Expected Word, Outlook, Explorer and tree extensions");
-                        Check(Brand.Version=="0.1.1-beta032","Dialog version must match tested candidate");
+                        Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
+                        Check(Brand.Version=="0.1.1-beta033","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
-                        extensionsList.Items[3].Selected=true;Pump();
-                        Check(Find<Button>(extensions,"ApproveTreePackage").Visible&&!Find<Button>(extensions,"ApproveTreePackage").Enabled,
-                            "Demo must expose but not approve the experimental package.");
-                        Check(Find<Button>(extensions,"InstallExtension").Text=="Включить эксперимент"&&
-                            !Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,
-                            "Explicit tree commands must remain inert in demo.");
+                        Check(!Find<Button>(extensions,"ApproveTreePackage").Visible,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
                         Find<Button>(extensions,"RefreshExtensions").PerformClick();Pump();
-                        Check(extensionsList.Items.Count==4,"Refresh lost extension entries");
+                        Check(extensionsList.Items.Count==3,"Refresh lost extension entries");
                         Capture(extensions,prefix+"extensions.png");extensions.Close();
+                    }
+                    using(var legacy=new ExtensionsDialog(null,form.Icon,false,
+                        spec=>new ExtensionInfo{State=ExtensionState.Unknown},
+                        ()=>new ExplorerInfo{Known=false,Status="Требуется проверка"},
+                        pin=>new ConversationInfo{State=ConversationState.OtherOwned,Legacy=true,PackageReady=true})){
+                        legacy.Show(form);Pump();
+                        var entries=Find<ListView>(legacy,"ExtensionList");
+                        for(int i=0;i<100&&entries.Items.Count!=4;i++){Pump();Thread.Sleep(20);}
+                        Check(entries.Items.Count==4,"Legacy cleanup row must appear only for old registration");
+                        entries.Items[3].Selected=true;Pump();
+                        Check(!Find<Button>(legacy,"InstallExtension").Visible&&!Find<Button>(legacy,"UpdateExtension").Visible,
+                            "Legacy cleanup cannot install or update separate experiment");
+                        Check(Find<Button>(legacy,"RemoveExtension").Visible,"Legacy remove remains visible");
+                        legacy.Close();
                     }
                     // Slow read-only extension probe must not block first paint or closing.
                     using(var gate=new ManualResetEvent(false))
@@ -172,7 +181,7 @@ namespace OfficeTools {
                             var clock=System.Diagnostics.Stopwatch.StartNew();
                             slow.Show(form);Pump();
                             Check(clock.ElapsedMilliseconds<2500,"Slow probe blocked rendering");
-                            Check(slow.Visible&&Find<ListView>(slow,"ExtensionList").Items.Count==4,"Immediate placeholders missing");
+                            Check(slow.Visible&&Find<ListView>(slow,"ExtensionList").Items.Count==3,"Immediate placeholders missing");
                             for(int i=0;i<100&&!started.WaitOne(0);i++){Pump();Thread.Sleep(20);}
                             Check(started.WaitOne(0),"Background probe was not scheduled");
                             Check(!Find<Button>(slow,"InstallExtension").Enabled&&!Find<Button>(slow,"RefreshExtensions").Enabled,"Commands available during probe");

@@ -44,6 +44,36 @@ function Read-Module([string]$setup,[string]$hostName) {
     try { $resource.CopyTo($memory); return [Reflection.Assembly]::Load($memory.ToArray()).GetType('OfficeTools.Unified.ModuleCommands',$true) }
     finally { $resource.Dispose();$memory.Dispose() }
 }
+function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
+    $settings=$outlook.Assembly.GetType('OfficeTools.Unified.AddinSettings',$true)
+    $worker=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $ticker 'OfficeMailTicker.exe'))).GetType('OutlookMailTicker.ExperimentalConversation',$true)
+    $flags=[Reflection.BindingFlags]'Static,NonPublic,Public'
+    $read=$settings.GetMethod('ReadFromDirectory',$flags)
+    $check=$worker.GetMethod('UnifiedPreference',$flags)
+    $tree=$settings.GetField('Tree',[Reflection.BindingFlags]'Instance,NonPublic,Public')
+    Demand ($null -ne $read -and $null -ne $check -and $null -ne $tree) 'Preference migration methods missing'
+    New-Item $scratch -ItemType Directory -Force | Out-Null
+    $on="version=1`noutlook1c=1`noutlookFiles=1`nword1c=1`nwordFiles=1`ntree=1`nagenda=1`ntheme=system`n"
+    foreach($case in @(
+        @{Legacy=$null;Current=$null;Flag=$true;Expected=$true},
+        @{Legacy=$null;Current=$null;Flag=$false;Expected=$false},
+        @{Legacy=$on.Replace('tree=1','tree=0');Current=$null;Flag=$true;Expected=$false},
+        @{Legacy=$on;Current=$on;Flag=$false;Expected=$true},
+        @{Legacy=$on;Current=$on.Replace('tree=1','tree=0');Flag=$true;Expected=$false}
+    )){
+        foreach($file in @('settings.v1.txt','settings.v2.txt')){ $path=Join-Path $scratch $file;if(Test-Path $path){Remove-Item -LiteralPath $path} }
+        if($null -ne $case.Legacy){[IO.File]::WriteAllText((Join-Path $scratch 'settings.v1.txt'),[string]$case.Legacy)}
+        if($null -ne $case.Current){[IO.File]::WriteAllText((Join-Path $scratch 'settings.v2.txt'),[string]$case.Current)}
+        $args2=New-Object 'System.Object[]' 2
+        $args2[0]=[string]$scratch.PSObject.BaseObject;$args2[1]=[bool]$case.Flag
+        $initial=$read.Invoke($null,$args2)
+        $addinValue=[bool]$tree.GetValue($initial.PSObject.BaseObject)
+        $workerValue=[bool]$check.Invoke($null,$args2)
+        Demand ($addinValue -eq $case.Expected -and $workerValue -eq $case.Expected) 'Add-in/Ticker preference mismatch'
+    }
+    Remove-Item -LiteralPath $scratch -Recurse -Force
+    Write-Host 'Add-in and Ticker agree on fresh install, preserved choice and explicit settings override.'
+}
 function Verify-Binaries([string]$root,[bool]$Negative=$false) {
     $launcher=Join-Path $root 'OfficeLauncher.exe'
     $setup=Join-Path $root 'Extensions/Office Tools Add-in/OfficeToolsAddinSetup.exe'
@@ -71,6 +101,7 @@ function Verify-Binaries([string]$root,[bool]$Negative=$false) {
     Demand ([Diagnostics.FileVersionInfo]::GetVersionInfo($setup).ProductVersion -eq $lock.components[2].version) 'Wrong Add-in candidate version'
     Demand ([Diagnostics.FileVersionInfo]::GetVersionInfo($launcher).ProductVersion -eq $lock.bundle) 'Wrong Launcher candidate version'
     if($Negative) {
+        Verify-TreePreference $outlook $ticker (Join-Path $work 'preference-test')
         $tests=@(
             @{Path=(Join-Path $ticker 'OfficeMailTicker.exe');Type=$outlook;Method='VerifyTreePackageAt';Arg=$ticker;Launcher=$conversation},
             @{Path=(Join-Path $ticker 'OfficeMailTicker.Addin.dll');Type=$outlook;Method='VerifyTreePackageAt';Arg=$ticker;Launcher=$conversation},
@@ -139,7 +170,7 @@ $manifest=[ordered]@{
         version=$lock.bundle; launcher_zip_sha256=(Hash $launcherZip)
         ci_url="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     })
-    compatibility_gate='compiled runtime verification of all four components; deliberate corruption rejected; final ZIP readback'
+    compatibility_gate='compiled runtime verification of all four components; preference migration agreement; deliberate corruption rejected; final ZIP readback'
 }
 $manifest | ConvertTo-Json -Depth 10 | Set-Content "$stage/BUILD-MANIFEST.json" -Encoding UTF8
 $rows=Get-ChildItem $stage -File -Recurse | Sort-Object FullName | ForEach-Object {

@@ -69,7 +69,7 @@ namespace OfficeTools {
             VisibleChanged+=(s,e)=>{
                 if(Disposing||IsDisposed)return;
                 if(Visible){if(demo)ShowDemo();else{refreshPending=true;SetCommands();openTimer.Start();}}
-                else if(this.keepAlive){openTimer.Stop();refreshPending=false;refreshGeneration++;treePin=null;tree=null;Row(TreeRow,"Требуется проверка","Эксперимент");SetCommands();}
+                else if(this.keepAlive){openTimer.Stop();refreshPending=false;refreshGeneration++;treePin=null;tree=null;if(list.Items.Count>TreeRow)list.Items.RemoveAt(TreeRow);SetCommands();}
             };
             ResumeLayout(true);
         }
@@ -81,7 +81,7 @@ namespace OfficeTools {
             states=new ExtensionInfo[OfficeExtensions.Specs.Length];explorer=null;tree=null;
             initializingRows=true;list.BeginUpdate();list.Items.Clear();
             foreach(var spec in OfficeExtensions.Specs)AddRow("Office Tools Add-in — "+spec.App);
-            AddRow("Отправить через Outlook");AddRow("Дерево переписки — Outlook");
+            AddRow("Отправить через Outlook");
             list.Items[Math.Min(selected,list.Items.Count-1)].Selected=true;
             list.EndUpdate();initializingRows=false;SetCommands();
         }
@@ -89,12 +89,19 @@ namespace OfficeTools {
         void Row(int index,string state,string package){list.Items[index].SubItems[1].Text=state;list.Items[index].SubItems[2].Text=package;}
         void PutOffice(int i,ExtensionInfo info){states[i]=info;Row(i,OfficeExtensions.StateText(info.State),info.PackageReady?OfficeExtensions.Version:"Недоступен");SetCommands();}
         void PutExplorer(ExplorerInfo info){explorer=info;Row(ExplorerRow,info.Status,info.SignedCandidate?ExplorerExtension.DisplayVersion:"Нужна подпись");SetCommands();}
-        void PutTree(ConversationInfo info){tree=info;Row(TreeRow,ConversationExtension.Caption(info.State),info.PackageReady?ConversationExtension.Version:"Эксперимент");SetCommands();}
+        void PutTree(ConversationInfo info){
+            tree=info;
+            if(info.Legacy){
+                if(list.Items.Count<=TreeRow)AddRow("Прежнее отдельное дерево — Outlook");
+                Row(TreeRow,ConversationExtension.Caption(info.State),info.PackageReady?ConversationExtension.Version:"Недоступен");
+            }else if(list.Items.Count>TreeRow){list.Items.RemoveAt(TreeRow);list.Items[1].Selected=true;}
+            SetCommands();
+        }
         void ShowDemo(){
             ResetRows();PutOffice(0,new ExtensionInfo{State=ExtensionState.Current,PackageReady=true});
             PutOffice(1,new ExtensionInfo{State=ExtensionState.NotRegistered,PackageReady=true});
             PutExplorer(new ExplorerInfo{Known=true,Supported=true,Status="Не зарегистрирован",Detail="Требуется подписанный MSIX."});
-            PutTree(new ConversationInfo{State=ConversationState.Absent,Detail="Эксперимент выключен."});
+
         }
         bool Alive=>!IsDisposed&&!Disposing&&IsHandleCreated;
         async Task RefreshState(){
@@ -113,7 +120,7 @@ namespace OfficeTools {
                 try{exp=await Task.Run(inspectExplorer);}catch(Exception ex){exp=new ExplorerInfo{Known=false,Status="Требуется проверка",Detail=ex.Message};}
                 if(!Alive||generation!=refreshGeneration||!Visible)return;PutExplorer(exp);
                 ConversationInfo conversation;
-                try{conversation=await Task.Run(()=>inspectTree(pin));}catch(Exception ex){conversation=new ConversationInfo{State=ConversationState.Error,Detail=ex.Message};}
+                try{conversation=await Task.Run(()=>inspectTree(pin));}catch(Exception ex){conversation=new ConversationInfo{State=ConversationState.Error,Legacy=true,Detail=ex.Message};}
                 if(!Alive||generation!=refreshGeneration||!Visible)return;PutTree(conversation);result.Text="Проверка завершена.";
             }finally{checking=false;if(Alive){SetCommands();if(Visible&&refreshPending)openTimer.Start();}}
         }
@@ -127,7 +134,7 @@ namespace OfficeTools {
                 Brand.FormStyle(dialog);
                 var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(20)};
                 content.RowStyles.Add(new RowStyle(SizeType.Percent,100));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta030 уже содержит независимую проверенную сумму."},0,0);
+                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta033 уже содержит независимую проверенную сумму."},0,0);
                 var digest=new TextBox{Name="TreeManifestDigest",Dock=DockStyle.Fill,MaxLength=64,Text=treePin??"",AccessibleName="SHA-256 манифеста из CI"};
                 content.Controls.Add(digest,0,1);
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};
@@ -157,16 +164,17 @@ namespace OfficeTools {
             refresh.Enabled=!busy&&!checking&&!refreshPending;close.Enabled=!busy;
             Brand.ButtonStyle(install,install.Enabled);Brand.ButtonStyle(update,!install.Enabled&&update.Enabled);
             detail.Text=refreshPending?"Сохранённые данные. Ожидается повторная проверка.":demo?"Демонстрационные данные. Команды установки отключены.":i==ExplorerRow?(explorer?.Detail??"Проверяется…"):i==TreeRow?(tree?.Detail??"Проверяется…"):state==null?(checking?"Проверяется…":"Выберите расширение."):String.IsNullOrWhiteSpace(state.Detail)?"Сохраните документы и закройте выбранное приложение Office перед изменением.":state.Detail;
-            install.Text=i==TreeRow?"Включить эксперимент":"Установить";
-            remove.Text=i==TreeRow?(tree!=null&&tree.Legacy?"Отключить и удалить":"Отключить эксперимент"):"Удалить";
-            update.Text=i==TreeRow?"Переустановить эксперимент":state!=null&&state.State==ExtensionState.NeedsRecovery?"Восстановить":state!=null&&state.State==ExtensionState.Current?"Переустановить":"Обновить";
+            install.Visible=update.Visible=i!=TreeRow;
+            install.Text="Установить";
+            remove.Text=i==TreeRow?"Отключить и удалить":"Удалить";
+            update.Text=state!=null&&state.State==ExtensionState.NeedsRecovery?"Восстановить":state!=null&&state.State==ExtensionState.Current?"Переустановить":"Обновить";
         }
         async void Execute(ExtensionAction action){
             int i=Selected;if(busy||checking||refreshPending||demo||!Can(i,action))return;
             if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}
             bool isExplorer=i==ExplorerRow,isTree=i==TreeRow;var spec=isExplorer||isTree?null:OfficeExtensions.Specs[i];
             string verb=action==ExtensionAction.Remove?"Удалить":action==ExtensionAction.Install?"Установить":action==ExtensionAction.Recover?"Восстановить":"Обновить / переустановить";
-            string prompt=isTree?(action==ExtensionAction.Remove?(tree!=null&&tree.Legacy?"Отключить и удалить прежнюю отдельную надстройку дерева?":"Отключить встроенное дерево, сохранив единую надстройку?"):"Явно включить встроенное дерево переписки ("+ConversationExtension.Version+")?")+
+            string prompt=isTree?"Отключить и удалить прежнюю отдельную надстройку дерева?"+
                 "\nСохраните работу, закройте Outlook и Mail Ticker. Ссылки, календарь и настройки Ленты не меняются."
                 :isExplorer?verb+" «Отправить через Outlook» для текущего пользователя?\nИспользуется MSIX издателя "+ExplorerExtension.Publisher+". Windows проверит доверие к подписи.":verb+" Office Tools Add-in для "+spec.App+"?\nСохраните документы и закройте "+spec.App+". Используется локальный проверенный комплект "+OfficeExtensions.Version+". При удалении восстанавливается прежнее состояние Link и дерева.";
             if(MessageBox.Show(this,prompt,"Расширения",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
