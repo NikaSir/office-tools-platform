@@ -118,7 +118,7 @@ foreach($c in $lock.components) {
 $launchDir=Join-Path $work 'launcher'
 Unpack $launcherZip $launchDir
 Copy-Contents $launchDir $stage
-Copy-Item "$repo/ci/README_ИСПЫТАНИЯ.txt" "$stage/README_ИСПЫТАНИЯ.txt"
+Copy-Item "$repo/ci/README_*.txt" $stage
 Copy-Item "$repo/ci/ROADMAP-v1.1.md" "$stage/ROADMAP-v1.1.md"
 Verify-Binaries $stage $true
 # Verify again after restoration before creating the user-facing archive.
