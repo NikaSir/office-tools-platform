@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools {
     internal static class Brand {
-        internal const string Version="0.1.1-beta022";
+        internal const string Version="0.1.1-beta023";
         static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {

@@ -103,8 +103,8 @@ class CatalogChecks {
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
        !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta009-custom")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta010-custom")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
