@@ -117,24 +117,47 @@ namespace OfficeTools {
             var generalPanel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             generalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));general.AutoScroll=true;general.Controls.Add(generalPanel);
             Row(generalPanel,Heading("Внешний вид"));
-            var appearanceRows=new TableLayoutPanel{Name="AppearanceRows",Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,RowCount=2,Margin=new Padding(8,0,0,12),Padding=new Padding(0,0,0,3)};
-            appearanceRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            appearanceRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            // Native ComboBox has a fixed, font/DPI-dependent height. Let each row
-            // measure its full preferred height and reserve space above/below its border.
+            var appearanceRows=new TableLayoutPanel{Name="AppearanceRows",AutoSize=false,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right,ColumnCount=2,RowCount=2,Margin=new Padding(8,0,0,12),Padding=new Padding(0,0,0,3)};
+            appearanceRows.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
+            appearanceRows.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
+            appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            appearance.Items.AddRange(new[] {"Office Tools","Классическое"});colorMode.Items.AddRange(new[]{"Системная","Светлая","Тёмная"});
+            appearance.SelectedIndex=Math.Max(0,Array.IndexOf(appearanceValues,draft.Appearance));colorMode.SelectedIndex=Math.Max(0,Array.IndexOf(colorModeValues,draft.ColorMode));
+            var appearanceLabel=new Label{Text="Оформление",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,3,14,3)};
+            var colorModeLabel=new Label{Text="Цветовой режим",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,3,14,3)};
             foreach(var chooser in new[]{appearance,colorMode}){
                 chooser.Dock=DockStyle.None;
                 chooser.Anchor=AnchorStyles.Left|AnchorStyles.Right;
                 chooser.Margin=new Padding(0,3,0,3);
             }
-            appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            appearance.Items.AddRange(new[] {"Office Tools","Классическое"});colorMode.Items.AddRange(new[]{"Системная","Светлая","Тёмная"});
-            appearance.SelectedIndex=Math.Max(0,Array.IndexOf(appearanceValues,draft.Appearance));colorMode.SelectedIndex=Math.Max(0,Array.IndexOf(colorModeValues,draft.ColorMode));
-            appearanceRows.Controls.Add(new Label{Text="Оформление",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,3,14,3)},0,0);
+            appearanceRows.Controls.Add(appearanceLabel,0,0);
             appearanceRows.Controls.Add(appearance,1,0);
-            appearanceRows.Controls.Add(new Label{Text="Цветовой режим",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,3,14,3)},0,1);
+            appearanceRows.Controls.Add(colorModeLabel,0,1);
             appearanceRows.Controls.Add(colorMode,1,1);
+            // The WinForms nested AutoSize table can report less than a native
+            // ComboBox's fixed height. Allocate measured rows and a minimum full
+            // table height. Recalculate for inherited font and per-monitor DPI.
+            bool sizingAppearance=false;
+            void MeasureAppearanceRows(){
+                if(sizingAppearance||appearanceRows.IsDisposed)return;
+                sizingAppearance=true;
+                try{
+                    int RowHeight(ComboBox chooser,Label label)=>Math.Max(Math.Max(chooser.Height,chooser.PreferredHeight)+chooser.Margin.Vertical,
+                        label.PreferredHeight+label.Margin.Vertical)+2;
+                    int first=RowHeight(appearance,appearanceLabel),second=RowHeight(colorMode,colorModeLabel);
+                    int total=first+second+appearanceRows.Padding.Vertical;
+                    if(appearanceRows.RowStyles[0].Height!=first)appearanceRows.RowStyles[0].Height=first;
+                    if(appearanceRows.RowStyles[1].Height!=second)appearanceRows.RowStyles[1].Height=second;
+                    if(appearanceRows.MinimumSize.Height!=total)appearanceRows.MinimumSize=new Size(0,total);
+                    if(appearanceRows.Height!=total)appearanceRows.Height=total;
+                }finally{sizingAppearance=false;}
+            }
+            appearanceRows.Layout+=(s,e)=>MeasureAppearanceRows();
+            appearance.FontChanged+=(s,e)=>MeasureAppearanceRows();colorMode.FontChanged+=(s,e)=>MeasureAppearanceRows();
+            appearanceRows.DpiChangedAfterParent+=(s,e)=>MeasureAppearanceRows();
             Row(generalPanel,appearanceRows);
+            MeasureAppearanceRows();
             void UpdateAppearanceDraft(){
                 if(appearance.SelectedIndex<0||colorMode.SelectedIndex<0)return;
                 draft.Appearance=appearanceValues[appearance.SelectedIndex];draft.ColorMode=colorModeValues[colorMode.SelectedIndex];

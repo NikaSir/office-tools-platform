@@ -66,10 +66,10 @@ namespace OfficeTools {
         static void CheckAppearanceRows(ProfileDialog dialog){
             var rows=Find<TableLayoutPanel>(dialog,"AppearanceRows");
             var style=Find<ComboBox>(dialog,"Appearance");var color=Find<ComboBox>(dialog,"ColorMode");
-            Check(rows.RowCount==2&&rows.RowStyles.Cast<RowStyle>().All(r=>r.SizeType==SizeType.AutoSize),"Appearance rows must measure native controls");
-            Check(rows.ClientRectangle.Contains(style.Bounds)&&rows.ClientRectangle.Contains(color.Bounds),"Appearance selector is clipped");
+            Check(rows.RowCount==2&&rows.RowStyles.Cast<RowStyle>().All(r=>r.SizeType==SizeType.Absolute),"Appearance rows must reserve measured native control heights");
+            Check(rows.ClientRectangle.Contains(style.Bounds)&&rows.ClientRectangle.Contains(color.Bounds),"Appearance selector is clipped: panel="+rows.ClientRectangle+" style="+style.Bounds+" color="+color.Bounds+" rows="+String.Join(",",rows.GetRowHeights()));
             Check(style.Height>=style.PreferredHeight&&color.Height>=color.PreferredHeight,"Native selector height clipped");
-            Check(color.Top-style.Bottom>=style.Margin.Bottom+color.Margin.Top&&rows.ClientSize.Height-color.Bottom>=color.Margin.Bottom,"Appearance selector borders must have clear space");
+            Check(color.Top-style.Bottom>=style.Margin.Bottom+color.Margin.Top&&rows.ClientSize.Height-color.Bottom>=color.Margin.Bottom,"Appearance selector borders must have clear space: panel="+rows.ClientRectangle+" style="+style.Bounds+" color="+color.Bounds);
         }
         static void CheckFooter(Form form,bool reset){
             var footer=Find<Panel>(form,"DialogFooter");
