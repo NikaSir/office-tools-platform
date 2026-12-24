@@ -46,14 +46,15 @@ namespace OfficeTools {
         [DataMember(Name="manageOutlook",EmitDefaultValue=false)] public bool ManageOutlook;
         [DataMember(Name="startOutlook",EmitDefaultValue=false)] public bool StartOutlook;
         [DataMember(Name="minimizeOutlook",EmitDefaultValue=false)] public bool MinimizeOutlook;
+        [DataMember(Name="maximizeOutlookOnOpen")] public bool MaximizeOutlookOnOpen=true;
         [DataMember(Name="holdOutlook",EmitDefaultValue=false)] public bool HoldOutlook;
         [DataMember(Name="recoverOutlook",EmitDefaultValue=false)] public bool RecoverOutlook;
         [DataMember(Name="closeOutlook",EmitDefaultValue=false)] public bool CloseOutlook;
         public const int DefaultAnimationDurationMs=300, MinAnimationDurationMs=100, MaxAnimationDurationMs=1000;
         [DataMember(Name="animationDurationMs",EmitDefaultValue=false)] public int AnimationDurationMs=DefaultAnimationDurationMs;
         [DataMember(Name="seededPresets",EmitDefaultValue=false)] public List<string> SeededPresets=new List<string>();
-        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();AnimationDurationMs=DefaultAnimationDurationMs;Appearance="OfficeTools";ColorMode="Light";}
-        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,AnimateWindows=AnimateWindows,Appearance=Appearance,ColorMode=ColorMode,AnimationDurationMs=AnimationDurationMs,ManageOutlook=ManageOutlook,StartOutlook=StartOutlook,MinimizeOutlook=MinimizeOutlook,HoldOutlook=HoldOutlook,RecoverOutlook=RecoverOutlook,CloseOutlook=CloseOutlook,SeededPresets=new List<string>(SeededPresets)};}
+        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();AnimationDurationMs=DefaultAnimationDurationMs;Appearance="OfficeTools";ColorMode="Light";MaximizeOutlookOnOpen=true;}
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,AnimateWindows=AnimateWindows,Appearance=Appearance,ColorMode=ColorMode,AnimationDurationMs=AnimationDurationMs,ManageOutlook=ManageOutlook,StartOutlook=StartOutlook,MinimizeOutlook=MinimizeOutlook,MaximizeOutlookOnOpen=MaximizeOutlookOnOpen,HoldOutlook=HoldOutlook,RecoverOutlook=RecoverOutlook,CloseOutlook=CloseOutlook,SeededPresets=new List<string>(SeededPresets)};}
         public Entry[] LaunchEntries(string profileId){
             var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
             if(p==null)return new Entry[0];

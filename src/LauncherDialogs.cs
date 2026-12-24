@@ -182,21 +182,28 @@ namespace OfficeTools {
             Label outlookInfo=InfoPage(outlook,"Классический Outlook","Наличие Outlook: ожидает проверки.");
             var outlookPanel=(TableLayoutPanel)outlook.Controls[0];
             var manage=new NikaSSettingsCheckBox{Name="ManageOutlook",Text="Управлять Outlook из Launcher",AutoSize=true,Styled=true,Checked=draft.ManageOutlook};
-            outlookPanel.Controls.Add(manage,0,2);
+            var mainWindow=new NikaSSettingsChoice{Name="MainOutlookWindow",AccessibleName="Состояние основного окна",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Top};
+            mainWindow.Items.AddRange(new object[]{"Как есть","Развернуть на весь экран"});
+            mainWindow.SelectedIndex=draft.MaximizeOutlookOnOpen?1:0;
+            mainWindow.SelectedIndexChanged+=(s,e)=>draft.MaximizeOutlookOnOpen=mainWindow.SelectedIndex==1;
+            var mainWindowLabel=new Label{Text=mainWindow.AccessibleName,AutoSize=true,Margin=new Padding(3,10,3,3)};
+            outlookPanel.Controls.Add(mainWindowLabel,0,2);
+            outlookPanel.Controls.Add(mainWindow,0,3);
+            outlookPanel.Controls.Add(manage,0,4);
             var outlookOptions=new[]{
                 new NikaSSettingsCheckBox{Name="StartOutlook",Text="Запускать Outlook при запуске Launcher",Checked=draft.StartOutlook},
                 new NikaSSettingsCheckBox{Name="MinimizeOutlook",Text="Запрашивать свёрнутый автоматический запуск",Checked=draft.MinimizeOutlook},
                 new NikaSSettingsCheckBox{Name="HoldOutlook",Text="Удерживать Outlook запущенным",Checked=draft.HoldOutlook},
                 new NikaSSettingsCheckBox{Name="RecoverOutlook",Text="Восстанавливать после подтверждённого сбоя",Checked=draft.RecoverOutlook},
                 new NikaSSettingsCheckBox{Name="CloseOutlook",Text="Завершать собственный Outlook при выходе",Checked=draft.CloseOutlook}};
-            int outlookRow=3;foreach(var option in outlookOptions){option.AutoSize=true;option.Margin=new Padding(3,5,3,5);option.Styled=true;option.Enabled=manage.Checked;outlookPanel.Controls.Add(option,0,outlookRow++);}
+            int outlookRow=5;foreach(var option in outlookOptions){option.AutoSize=true;option.Margin=new Padding(3,5,3,5);option.Styled=true;option.Enabled=manage.Checked;outlookPanel.Controls.Add(option,0,outlookRow++);}
             manage.CheckedChanged+=(s,e)=>{draft.ManageOutlook=manage.Checked;foreach(var option in outlookOptions)option.Enabled=manage.Checked;};
             outlookOptions[0].CheckedChanged+=(s,e)=>draft.StartOutlook=outlookOptions[0].Checked;
             outlookOptions[1].CheckedChanged+=(s,e)=>draft.MinimizeOutlook=outlookOptions[1].Checked;
             outlookOptions[2].CheckedChanged+=(s,e)=>draft.HoldOutlook=outlookOptions[2].Checked;
             outlookOptions[3].CheckedChanged+=(s,e)=>draft.RecoverOutlook=outlookOptions[3].Checked;
             outlookOptions[4].CheckedChanged+=(s,e)=>draft.CloseOutlook=outlookOptions[4].Checked;
-            var outlookHint=new Label{Text="Изменения вступают в силу после перезапуска Launcher и Tools. Нужны совместимые приложения. Уже открытый Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,8,0,0)};
+            var outlookHint=new Label{Text="Состояние окна применяется при следующем ручном открытии. Изменения автоматического управления — после перезапуска Launcher и Tools. Уже открытый Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,8,0,0)};
             outlookPanel.Controls.Add(outlookHint,0,outlookRow);
             outlook.SizeChanged+=(s,e)=>{int width=Math.Max(100,outlook.ClientSize.Width-48);outlookHint.MaximumSize=new Size(width,0);manage.MaximumSize=new Size(width,0);foreach(var option in outlookOptions)option.MaximumSize=new Size(width,0);};
             Label runtimeInfo=InfoPage(components,"Среда выполнения","Launcher использует .NET Framework 4.8.\nDesktop Runtime 10 x64: ожидает проверки.");
@@ -238,7 +245,7 @@ namespace OfficeTools {
             void RestoreSection(int section){
                 if(section==0){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
                 else if(section==1){startup.Checked=false;draft.AutoStartProfileId=null;draft.LaunchProfileId=null;RebuildAuto();}
-                else if(section==2){manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
+                else if(section==2){mainWindow.SelectedIndex=1;manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
             }
             var resetTab=resetMenu.Items.Add("Эту вкладку",null,(s,e)=>RestoreSection(tabs.SelectedIndex));
             resetMenu.Items.Add("Все настройки…",null,(s,e)=>{

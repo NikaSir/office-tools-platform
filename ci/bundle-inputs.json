@@ -1,7 +1,7 @@
 {
-  "bundle": "0.1.1-beta039",
+  "bundle": "0.1.1-beta040",
   "date": "2026-12-24",
-  "setup_sha": "8e470bfafc8a33965ef76c9efa8a1daddcb2ee8be2ace0603e9bc6fff367feda",
+  "setup_sha": "2d89d84d5e0084e809cee29812d27be503623e153e415fa8cced7dbd30615d46",
   "components": [
     {
       "repo": "office-agenda",
@@ -20,32 +20,32 @@
     {
       "repo": "office-mail-ticker",
       "pr": 36,
-      "head": "304a5836a8088f04494ae7cb70b7eca15013ba36",
-      "run": 51619577081,
-      "artifact": 17780639963,
-      "sha": "a768053dcf177890c8448164d50fbbb6c186054db27f06e24834f2f588d708f1",
+      "head": "80353e2d8454fa6ec46bee9242f70553b040c1f1",
+      "run": 51630164275,
+      "artifact": 17786311624,
+      "sha": "6d15f31624468216c453e311a82a46631ea5a14a82b0a12a85867c6b9a63e14b",
       "file": "ticker.zip",
-      "version": "0.4.56-beta017",
+      "version": "0.4.56-beta018",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-mail-ticker/pull/36",
-      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51619577081",
+      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51630164275",
       "branch": "feature/launcher-lifecycle-v1"
     },
     {
       "repo": "office-link",
       "pr": 11,
-      "head": "fff604ef6f3123f51ee91e0151da33ed7d07006a",
-      "run": 51623352676,
-      "artifact": 17782544154,
-      "sha": "e75717d486e9da23775af2876b6c473a83ad6e1328c84498e008a838bc251b20",
+      "head": "bfbb76103c61eee09f8e95aa0e800e5b939713ab",
+      "run": 51630675372,
+      "artifact": 17785404370,
+      "sha": "4bec8f8b0f731f3ea2334798ed6acdb44194d3c581801f4e2651c405dc77f13c",
       "file": "addin.zip",
-      "version": "1.1.0-beta006",
+      "version": "1.1.0-beta007",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-link/pull/11",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51623352676",
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51630675372",
       "branch": "feature/office-tools-addin-v1"
     }
   ],
   "agenda_exe_sha": "26ba27a2bfccdc47631399d8df5d8183597bfae5251904786044070a0aa5fa16",
-  "input_commit": "5fa715fe5c8f1db72548000d743311eacb38a3ef"
+  "input_commit": "e29ea3278e1a9a485abb291caf5cae3782eda0dd"
 }

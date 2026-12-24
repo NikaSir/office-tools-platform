@@ -8,6 +8,8 @@ using System.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading;
+using Microsoft.CSharp.RuntimeBinder;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
@@ -58,16 +60,22 @@ namespace OfficeTools
 
         // Never acquire a pre-existing process by name; return only the actual process
         // handle returned by a verified launch, and only if no Outlook was running.
-        internal Process Launch(bool reveal, bool minimized)
+        internal Process Launch(bool reveal, bool minimized, bool maximize = false)
         {
-            if(reveal&&TryRevealRunning())return null;
+            IntPtr origin = reveal ? GetForegroundWindow() : IntPtr.Zero;
             using(var access=OutlookAccess.Enter(reveal?"manual open":"automatic start",8000))
-                return LaunchCore(reveal,minimized);
+                return LaunchCore(reveal,minimized,maximize,origin);
         }
 
-        private Process LaunchCore(bool reveal, bool minimized)
+        internal static ProcessWindowStyle StartupWindowStyle(bool reveal,bool minimized,bool maximize)
         {
-            if(reveal&&TryRevealRunning())return null;
+            return reveal ? (maximize ? ProcessWindowStyle.Maximized : ProcessWindowStyle.Normal)
+                : (minimized ? ProcessWindowStyle.Minimized : ProcessWindowStyle.Normal);
+        }
+
+        private Process LaunchCore(bool reveal, bool minimized, bool maximize, IntPtr origin)
+        {
+            if(reveal&&TryRevealRunning(maximize,origin))return null;
             if (!reveal && IsRunning()) return null;
             bool foundRegistration = false;
             Win32Exception launchFailure = null;
@@ -84,9 +92,13 @@ namespace OfficeTools
                     {
                         var info = new ProcessStartInfo(path) {
                             WorkingDirectory=Path.GetDirectoryName(path), Arguments=reveal?"/recycle":"",
-                            UseShellExecute=false, WindowStyle=minimized?ProcessWindowStyle.Minimized:ProcessWindowStyle.Normal};
+                            UseShellExecute=false, WindowStyle=StartupWindowStyle(reveal,minimized,maximize)};
                         var child=Process.Start(info);
                         OutlookAccess.Log("launch request sent");
+                        // The startup command may be handed to an existing Outlook or the
+                        // new process may not have registered its Explorer in the ROT yet.
+                        // Bounded one-shot follow-up only for a manual maximize request.
+                        if(reveal&&maximize)CompleteManualOpen(origin);
                         if(running){child?.Dispose();return null;}
                         return child;
                     }
@@ -97,24 +109,96 @@ namespace OfficeTools
             throw new InvalidOperationException(foundRegistration?"Не подтверждены путь и подпись Microsoft у Outlook.":"Классический Outlook не зарегистрирован.");
         }
 
-        private bool TryRevealRunning()
+        private void CompleteManualOpen(IntPtr origin)
+        {
+            var clock=Stopwatch.StartNew();
+            while(clock.ElapsedMilliseconds<4500)
+            {
+                try { if(TryRevealRunning(true,origin))return; }
+                catch(InvalidOperationException){return;} // a modal Outlook prompt remains untouched
+                catch(Win32Exception){return;}
+                Thread.Sleep(150);
+            }
+            OutlookAccess.Log("manual maximize: Explorer was not ready within the follow-up window");
+        }
+
+        private bool TryRevealRunning(bool maximize, IntPtr origin)
         {
             using(var process=FindOutlook()){
                 if(process==null||!IsRegisteredOutlook(process))return false;
                 bool blocked;
                 uint pid=(uint)process.Id;
-                var frame=FindFrame(pid,out blocked);
+                FindFrame(pid,out blocked);
                 if(blocked)throw new InvalidOperationException("Outlook занят диалоговым окном. Закройте его и повторите.");
-                if(frame==IntPtr.Zero||!IsProcessWindow(frame,pid))return false;
-                ShowWindowAsync(frame,IsIconic(frame)?9:5);
-                SetForegroundWindow(frame);
-                OutlookAccess.Log("existing Outlook window activation requested");
-                return true;
+                object application=null, explorer=null, explorers=null;
+                try
+                {
+                    // ROT only: never instantiate Outlook or use an arbitrary Inspector.
+                    application=Marshal.GetActiveObject("Outlook.Application");
+                    explorer=((dynamic)application).ActiveExplorer();
+                    if(explorer==null){
+                        explorers=((dynamic)application).Explorers;
+                        if(((dynamic)explorers).Count>0)explorer=((dynamic)explorers).Item(1);
+                    }
+                    if(explorer==null)return false;
+                    IntPtr root=ExactExplorerWindow(explorer);
+                    if(root!=IntPtr.Zero&&(!IsProcessWindow(root,pid)||!IsWindowEnabled(root)))return false;
+                    // If the user switched applications during a slow launch, do not
+                    // raise a different window. Outlook is still free to complete startup.
+                    IntPtr foreground=GetForegroundWindow();
+                    if(origin!=IntPtr.Zero&&foreground!=origin&&!IsProcessWindow(foreground,pid))return true;
+                    CoAllowSetForegroundWindow(application,IntPtr.Zero);
+                    int state=((dynamic)explorer).WindowState;
+                    int target=RequestedExplorerState(state,maximize,RestoreToMaximized(root));
+                    if(target!=state)((dynamic)explorer).WindowState=target;
+                    ((dynamic)explorer).Activate();
+                    if(root!=IntPtr.Zero&&IsProcessWindow(root,pid)&&IsWindowEnabled(root)&&GetForegroundWindow()!=root)
+                        SetForegroundWindow(root);
+                    OutlookAccess.Log(root!=IntPtr.Zero&&GetForegroundWindow()==root?"exact Explorer foreground verified":"Explorer activation requested");
+                    return true;
+                }
+                catch(COMException){return false;}
+                catch(RuntimeBinderException){return false;}
+                finally{ReleaseCom(explorer);ReleaseCom(explorers);ReleaseCom(application);}
             }
         }
 
-        [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window,int command);
-        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+        internal static int RequestedExplorerState(int state,bool maximize,bool restoreToMaximized)
+        {
+            // OlWindowState: maximized=0, minimized=1, normal=2.
+            return maximize?0:state==1?(restoreToMaximized?0:2):state;
+        }
+        private static void ReleaseCom(object obj){if(obj!=null&&Marshal.IsComObject(obj))Marshal.ReleaseComObject(obj);}
+        [ComImport, Guid("00000114-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IOleWindow
+        {
+            [PreserveSig] int GetWindow(out IntPtr handle);
+            [PreserveSig] int ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool enterMode);
+        }
+        private static IntPtr ExactExplorerWindow(object explorer)
+        {
+            try{
+                var ole=explorer as IOleWindow;IntPtr handle;
+                return ole!=null&&ole.GetWindow(out handle)==0&&handle!=IntPtr.Zero?GetAncestor(handle,2):IntPtr.Zero;
+            }catch(COMException){return IntPtr.Zero;}catch(InvalidCastException){return IntPtr.Zero;}
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowPlacement
+        {
+            internal int Length,Flags,ShowCommand;
+            internal System.Drawing.Point MinPosition,MaxPosition;
+            internal System.Drawing.Rectangle NormalPosition;
+        }
+        private static bool RestoreToMaximized(IntPtr handle)
+        {
+            if(handle==IntPtr.Zero)return false;
+            var placement=new WindowPlacement{Length=Marshal.SizeOf(typeof(WindowPlacement))};
+            return GetWindowPlacement(handle,ref placement)&&(placement.Flags&2)!=0;
+        }
+        [DllImport("ole32.dll")] private static extern int CoAllowSetForegroundWindow([MarshalAs(UnmanagedType.IUnknown)] object server,IntPtr reserved);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr handle,uint flags);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr handle,ref WindowPlacement placement);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
 
         internal OutlookCloseResult CloseOwned(Process process, DateTime started, string image)

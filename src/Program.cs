@@ -174,7 +174,7 @@ namespace OfficeTools {
             if(!isDemo){
                 string outlookStatus;outlookManager=OutlookManager.TryAcquire(catalog,out outlookStatus);UpdateOutlookMenu(outlookStatus);
                 if(outlookManager!=null)outlookTimer.Start();
-                var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id);DiscoverAsync();warmTimer.Start();
+                var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id,true);DiscoverAsync();warmTimer.Start();
             }
         }
         Button AddButton(FlowLayoutPanel p,string name,Action action){var b=new NikaSSettingsButton{Text=name,AutoSize=true};b.Click+=(sender,args)=>action();p.Controls.Add(b);return b;}
@@ -268,7 +268,7 @@ namespace OfficeTools {
             catch(Exception ex){UpdateOutlookMenu("Outlook: "+ex.Message);}
             finally{outlookBusy=false;UpdateOutlookMenu();}
         }
-        async Task OpenOutlook(){
+        async Task OpenOutlook(bool manual=true){
             if(isDemo||outlookOpenPending)return;
             if(!CanStartOutlook()){if(extensionsWindow!=null&&extensionsWindow.OperationInProgress)ActivateWindow(extensionsWindow);return;}
             outlookOpenPending=true;UpdateOutlookMenu();
@@ -278,11 +278,12 @@ namespace OfficeTools {
                 while(outlookBusy&&wait.ElapsedMilliseconds<5000)await Task.Delay(100);
                 if(outlookBusy||disposed||!CanStartOutlook()){UpdateOutlookMenu("Outlook: другая операция ещё выполняется");return;}
                 outlookBusy=true;acquired=true;UpdateOutlookMenu("Outlook: открытие главного окна");
+                bool maximize=manual&&catalog.MaximizeOutlookOnOpen;
                 var state=await Task.Run(()=>{
                     if(outlookManager!=null){
-                        return outlookManager.Open();
+                        return outlookManager.Open(maximize);
                     }
-                    using(var process=new OutlookLifecycle().Launch(true,false)){}return "Outlook: команда открытия передана";
+                    using(var process=new OutlookLifecycle().Launch(true,false,maximize)){}return "Outlook: команда открытия передана";
                 });
                 UpdateOutlookMenu(catalog.ManageOutlook&&outlookManager==null?state+"; автоматическое управление не активировано (перезапустите Launcher и Tools)":state);
             }
@@ -415,7 +416,7 @@ namespace OfficeTools {
                 try{var e=await Task.Run(()=>Portable.Import(path,choice==DialogResult.Yes,Path.GetFileNameWithoutExtension(path),"Portable"));var next=Copy();next.Entries.Add(e);if(!Commit(next))MessageBox.Show(this,"Копия сохранена в "+Path.GetDirectoryName(OfficeTools.Layout.Resolve(Store.Root,e.Target))+", запись не добавлена.");}catch(Exception ex){Error(ex);}finally{importing=false;}
             }
         }
-        async Task RunOne(Entry e){if(exitRequested)return;if(OutlookManager.IsOutlookEntry(e)){await OpenOutlook();return;}if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{var owned=await Task.Run(()=>Store.LaunchTracked(e));if(disposed){owned?.Dispose();return;}if(owned!=null)ownedTools.Add(owned);status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
+        async Task RunOne(Entry e,bool manual=true){if(exitRequested)return;if(OutlookManager.IsOutlookEntry(e)){await OpenOutlook(manual);return;}if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{var owned=await Task.Run(()=>Store.LaunchTracked(e));if(disposed){owned?.Dispose();return;}if(owned!=null)ownedTools.Add(owned);status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
         async void LaunchSelected(){var e=Selected();if(e==null)return;if(e.Kind=="shortcut"&&MessageBox.Show(this,"Открыть ярлык "+e.Target+"? Проверьте назначение ярлыка в свойствах Windows.","Открытие ярлыка",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RunOne(e);}
         void RebuildProfileMenus(){
             foreach(var menu in new[]{trayProfiles,actionProfiles}){
@@ -428,13 +429,13 @@ namespace OfficeTools {
                 menu.Enabled=catalog.Profiles.Any(p=>p.EntryIds.Count>0)&&!profileRunning;
             }
         }
-        async void RunProfile(string id){
+        async void RunProfile(string id,bool automatic=false){
             if(profileRunning||exitRequested)return;
             if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}
             var entries=catalog.LaunchEntries(id);if(entries.Length==0)return;
             if(outlookManager!=null){profileRequiredClients=OutlookManager.RequiredClients(entries);entries=OutlookManager.OrderProfile(entries);}
             profileRunning=true;trayProfiles.Enabled=actionProfiles.Enabled=false;
-            try{foreach(var e in entries){await RunOne(e);await Task.Delay(350);}}
+            try{foreach(var e in entries){await RunOne(e,!automatic);await Task.Delay(350);}}
             finally{profileRunning=false;if(!disposed)RebuildProfileMenus();}
         }
         static bool ReadStartup(){try{return Store.StartupEnabled();}catch(UnauthorizedAccessException){return false;}catch(System.Security.SecurityException){return false;}catch(IOException){return false;}}
@@ -445,7 +446,7 @@ namespace OfficeTools {
             if(profileRunning||importing)return;
             startupConfigured=!isDemo&&ReadStartup();profileEditing=true;
             var dialog=new ProfileDialog(catalog,startupConfigured,brandIcon,!isDemo,(draft,start)=>{
-                var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;next.LaunchProfileId=draft.LaunchProfileId;next.CloseToolsOnExit=draft.CloseToolsOnExit;next.AnimateWindows=draft.AnimateWindows;next.Appearance=draft.Appearance;next.ColorMode=draft.ColorMode;next.AnimationDurationMs=draft.AnimationDurationMs;next.ManageOutlook=draft.ManageOutlook;next.StartOutlook=draft.StartOutlook;next.MinimizeOutlook=draft.MinimizeOutlook;next.HoldOutlook=draft.HoldOutlook;next.RecoverOutlook=draft.RecoverOutlook;next.CloseOutlook=draft.CloseOutlook;
+                var next=Copy();next.Profiles=draft.Profiles.Select(p=>p.Copy()).ToList();next.AutoStartProfileId=draft.AutoStartProfileId;next.LaunchProfileId=draft.LaunchProfileId;next.CloseToolsOnExit=draft.CloseToolsOnExit;next.AnimateWindows=draft.AnimateWindows;next.Appearance=draft.Appearance;next.ColorMode=draft.ColorMode;next.AnimationDurationMs=draft.AnimationDurationMs;next.ManageOutlook=draft.ManageOutlook;next.StartOutlook=draft.StartOutlook;next.MinimizeOutlook=draft.MinimizeOutlook;next.MaximizeOutlookOnOpen=draft.MaximizeOutlookOnOpen;next.HoldOutlook=draft.HoldOutlook;next.RecoverOutlook=draft.RecoverOutlook;next.CloseOutlook=draft.CloseOutlook;
                 if(!isDemo)Store.SaveProfiles(file,next,start,Application.ExecutablePath);
                 catalog=next;startupConfigured=start;
                 LauncherAppearance.Style=next.Appearance;LauncherAppearance.Mode=next.ColorMode;

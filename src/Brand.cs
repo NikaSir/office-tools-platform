@@ -23,7 +23,7 @@ namespace OfficeTools {
         internal static bool Dark(Control control)=>!SystemInformation.HighContrast&&((control.FindForm() as ILauncherAppearance)?.ThemeDark??IsDark(Mode));
     }
     internal static class Brand {
-        internal const string Version="0.1.1-beta039";
+        internal const string Version="0.1.1-beta040";
         static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {

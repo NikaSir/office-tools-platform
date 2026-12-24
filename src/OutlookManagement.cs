@@ -54,7 +54,7 @@ namespace OfficeTools {
                 Thread.Sleep(Math.Min(100,Math.Max(1,milliseconds-(int)clock.ElapsedMilliseconds)));
             }while(true);
         }
-        internal const string TickerCandidateVersion="0.4.56-beta017";
+        internal const string TickerCandidateVersion="0.4.56-beta018";
         internal static bool CompatibleTickerVersion(string value){
             return String.Equals(value,TickerCandidateVersion,StringComparison.Ordinal);
         }
@@ -109,8 +109,8 @@ namespace OfficeTools {
                 owned?.Dispose();owned=p;
             }catch{p.Dispose();}
         }
-        internal string Open(){
-            var p=lifecycle.Launch(true,false);Adopt(p);Paused=false;policy.Reset();return "Outlook: команда открытия передана";
+        internal string Open(bool maximize){
+            var p=lifecycle.Launch(true,false,maximize);Adopt(p);Paused=false;policy.Reset();return "Outlook: команда открытия передана";
         }
         internal string PauseCaption=>Paused?"Возобновить удержание Outlook":"Пауза удержания Outlook";
         internal void TogglePause(){Paused=!Paused;if(!Paused)policy.Reset();}

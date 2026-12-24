@@ -103,8 +103,8 @@ class CatalogChecks {
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
        !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta017-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta018")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta018")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta018-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
@@ -209,14 +209,24 @@ class CatalogChecks {
    Check(OfficeDiscovery.FindNew(layout,new[]{office[0]},fake).Count==1,"MSOffice retains manually added targets");
    // Simulate an existing beta010 catalog without the optional preset marker.
    Check(new Catalog().ColorMode=="System","New catalog follows system");
+   Check(new Catalog().MaximizeOutlookOnOpen,"Manual Outlook defaults to maximized");
+   Check(OutlookLifecycle.StartupWindowStyle(false,true,true)==System.Diagnostics.ProcessWindowStyle.Minimized&&
+       OutlookLifecycle.StartupWindowStyle(true,true,true)==System.Diagnostics.ProcessWindowStyle.Maximized&&
+       OutlookLifecycle.StartupWindowStyle(true,true,false)==System.Diagnostics.ProcessWindowStyle.Normal,
+       "Automatic minimized startup overrides no manual policy; manually requested state is independent");
+   Check(OutlookLifecycle.RequestedExplorerState(2,true,false)==0&&OutlookLifecycle.RequestedExplorerState(0,false,false)==0&&
+       OutlookLifecycle.RequestedExplorerState(2,false,false)==2&&OutlookLifecycle.RequestedExplorerState(1,false,true)==0&&
+       OutlookLifecycle.RequestedExplorerState(1,false,false)==2,"Manual Explorer restore/maximize policy");
    var oldCatalog=new Catalog{SeededPresets=null,Appearance=null,ColorMode=null};
    var oldPath=Path.Combine(Path.GetDirectoryName(path),"beta010.json");
    using(var stream=File.Create(oldPath))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,oldCatalog);
-   var seeded=Store.Load(oldPath);Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
+   System.IO.File.WriteAllText(oldPath,System.IO.File.ReadAllText(oldPath).Replace("\"maximizeOutlookOnOpen\":true,","").Replace(",\"maximizeOutlookOnOpen\":true",""));
+   var seeded=Store.Load(oldPath);Check(seeded.MaximizeOutlookOnOpen,"Missing window preference migrates to maximized");
+   Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
    Check(seeded.Appearance=="OfficeTools"&&seeded.ColorMode=="Light","Older catalog preserves light Office Tools");
    var appearancePath=Path.Combine(Path.GetDirectoryName(path),"appearance.json");
-   var draft=seeded.Copy();draft.Appearance="Classic";draft.ColorMode="Dark";Store.Save(appearancePath,draft);
-   var reread=Store.Load(appearancePath);Check(reread.Appearance=="Classic"&&reread.ColorMode=="Dark"&&seeded.ColorMode=="Light","Local appearance round-trip and independent draft");
+   var draft=seeded.Copy();draft.Appearance="Classic";draft.ColorMode="Dark";draft.MaximizeOutlookOnOpen=false;Store.Save(appearancePath,draft);
+   var reread=Store.Load(appearancePath);Check(reread.Appearance=="Classic"&&reread.ColorMode=="Dark"&&seeded.ColorMode=="Light"&&!reread.MaximizeOutlookOnOpen&&seeded.MaximizeOutlookOnOpen,"Local appearance and window preference round-trip and independent draft");
    var work=seeded.Profiles[0];seeded.AutoStartProfileId=work.Id;
    Check(!ProfilePresets.Ensure(layout,seeded),"No empty presets with no applications");
    // Existing fixture files from AppDiscovery and OfficeDiscovery; recreate canonical ticker at direct path.
