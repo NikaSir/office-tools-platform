@@ -41,7 +41,7 @@ namespace OfficeTools
         private Control header;
         private readonly HeaderUnderlay headerUnderlay = new HeaderUnderlay { Name = "NikaSHeaderUnderlay", Visible = false, TabStop = false };
         private CornerResizeGrip resizeGrip;
-        private NikaSSettingsButton closeButton;
+        private CaptionButton closeButton;
         private CaptionButton minimizeButton;
         private CaptionButton maximizeButton;
         private bool chromeStyled;
@@ -355,17 +355,8 @@ namespace OfficeTools
             }
             if (ControlBox)
             {
-                closeButton = new NikaSSettingsButton
-                {
-                    Text = "×",
-                    AccessibleName = "Закрыть",
-                    Kind = NikaSSettingsButtonKind.Close,
-                    Styled = true,
-                    CausesValidation = false,
-                    Anchor = AnchorStyles.Right,
-                    Size = new Size(34, 34),
-                    Margin = Padding.Empty
-                };
+                closeButton = new CaptionButton("Закрыть", minimize: false, close: true)
+                    { Name = "NikaSCaptionClose" };
                 closeButton.Click += delegate { Close(); };
                 titleBar.Controls.Add(closeButton, buttonColumn, 0);
             }
@@ -544,14 +535,16 @@ namespace OfficeTools
             private const int WmLeftButtonDoubleClick = 0x0203;
 
             private readonly bool minimize;
+            private readonly bool close;
             private bool restore;
             private bool hovered;
             private bool mousePressed;
             private bool dark;
 
-            internal CaptionButton(string name, bool minimize)
+            internal CaptionButton(string name, bool minimize, bool close = false)
             {
                 this.minimize = minimize;
+                this.close = close;
                 AccessibleName = name;
                 Anchor = AnchorStyles.Right;
                 CausesValidation = false;
@@ -632,7 +625,7 @@ namespace OfficeTools
                 float scale = DeviceDpi / 96f;
                 if ((hovered || mousePressed) && Enabled)
                 {
-                    Color fill = dark ? DarkColors.Selected : NikaSColors.Selected;
+                    Color fill = close ? (dark ? Color.FromArgb(0x51, 0x28, 0x2A) : Color.FromArgb(0xFC, 0xE8, 0xE8)) : dark ? DarkColors.Selected : NikaSColors.Selected;
                     using (var shape = NikaSSettingsGeometry.Rounded(ClientRectangle, 7 * scale))
                     using (var brush = new SolidBrush(fill))
                         graphics.FillPath(brush, shape);
@@ -644,7 +637,12 @@ namespace OfficeTools
                     dark ? DarkColors.Secondary : SystemColors.GrayText;
                 using (var pen = new Pen(ink, 1.25f * scale))
                 {
-                    if (minimize)
+                    if (close)
+                    {
+                        graphics.DrawLine(pen, x - 5 * scale, y - 5 * scale, x + 5 * scale, y + 5 * scale);
+                        graphics.DrawLine(pen, x - 5 * scale, y + 5 * scale, x + 5 * scale, y - 5 * scale);
+                    }
+                    else if (minimize)
                         graphics.DrawLine(pen, x - 5 * scale, y + 3 * scale, x + 5 * scale, y + 3 * scale);
                     else if (restore)
                     {

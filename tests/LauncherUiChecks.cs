@@ -48,6 +48,28 @@ namespace OfficeTools {
             Check(underlay.Visible&&underlay.BackColor.ToArgb()==expectedHeader.ToArgb(),"Header edge fill missing or wrong color");
             Check(underlay.Left==0&&underlay.Top==0&&underlay.Width==form.ClientSize.Width&&underlay.Bottom==header.Bottom,"Header must fill top and side window margins");
             Check(header.Font.FontFamily.Name=="Segoe UI","Header font family differs");Check(form.Font.SizeInPoints==11f,"Body font differs from Ticker settings");
+            var caption=Find<Button>(form,"NikaSCaptionClose");
+            Check(!caption.TabStop&&caption.AccessibleName=="Закрыть","Caption close must not acquire ordinary dialog tab focus");
+            // Render the actual caption in its resting state, including every pixel
+            // outside the X. A permanent round outline is not allowed.
+            caption.GetType().GetMethod("OnMouseLeave",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .Invoke(caption,new object[]{EventArgs.Empty});
+            using(var image=new Bitmap(caption.Width,caption.Height)){
+                caption.DrawToBitmap(image,caption.ClientRectangle);
+                int glyph=(int)Math.Ceiling(8*caption.DeviceDpi/96f);
+                for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++)
+                    if(Math.Abs(x-image.Width/2)>glyph||Math.Abs(y-image.Height/2)>glyph)
+                        Check(image.GetPixel(x,y).ToArgb()==expectedHeader.ToArgb(),"Caption close has a permanent outline");
+            }
+
+        }
+        static void CheckAppearanceRows(ProfileDialog dialog){
+            var rows=Find<TableLayoutPanel>(dialog,"AppearanceRows");
+            var style=Find<ComboBox>(dialog,"Appearance");var color=Find<ComboBox>(dialog,"ColorMode");
+            Check(rows.RowCount==2&&rows.RowStyles.Cast<RowStyle>().All(r=>r.SizeType==SizeType.AutoSize),"Appearance rows must measure native controls");
+            Check(rows.ClientRectangle.Contains(style.Bounds)&&rows.ClientRectangle.Contains(color.Bounds),"Appearance selector is clipped");
+            Check(style.Height>=style.PreferredHeight&&color.Height>=color.PreferredHeight,"Native selector height clipped");
+            Check(color.Top-style.Bottom>=style.Margin.Bottom+color.Margin.Top&&rows.ClientSize.Height-color.Bottom>=color.Margin.Bottom,"Appearance selector borders must have clear space");
         }
         static void CheckFooter(Form form,bool reset){
             var footer=Find<Panel>(form,"DialogFooter");
@@ -140,14 +162,14 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta036-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta037-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
                         Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
-                        Check(Brand.Version=="0.1.1-beta036","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta037","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         Check(!Find<Button>(extensions,"ApproveTreePackage").Visible,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
@@ -189,23 +211,24 @@ namespace OfficeTools {
                         }finally{gate.Set();finished.WaitOne(2000);Pump();}
                     }
                     using(var resetDialog=new ProfileDialog(catalog,false,form.Icon,false,null,0)){
-                        resetDialog.Show(form);Pump();
+                        resetDialog.Show(form);Pump();CheckAppearanceRows(resetDialog);
                         var style=Find<ComboBox>(resetDialog,"Appearance");var color=Find<ComboBox>(resetDialog,"ColorMode");
                         Check(style.Items.Cast<string>().SequenceEqual(new[]{"Office Tools","Классическое"})&&color.Items.Cast<string>().SequenceEqual(new[]{"Системная","Светлая","Тёмная"}),"Unified appearance labels");
                         if(!SystemInformation.HighContrast){
                             var handle=style.Handle;style.DroppedDown=true;Pump();style.SelectedIndex=1;Pump();
                             Check(style.Handle==handle,"Open dropdown must retain its native handle");
-                            style.DroppedDown=false;Pump();Check(resetDialog.ThemeClassic,"Classic preview");
+                            style.DroppedDown=false;Pump();Check(resetDialog.ThemeClassic,"Classic preview");CheckAppearanceRows(resetDialog);
                             color.SelectedIndex=2;Pump();Check(resetDialog.ThemeDark,"Dark preview");
                             style.SelectedIndex=0;Pump();Check(!resetDialog.ThemeClassic&&resetDialog.ThemeDark,"Office Tools dark preview");
-                            color.SelectedIndex=1;Pump();CheckWindowStyle(resetDialog);
+                            color.SelectedIndex=1;Pump();CheckWindowStyle(resetDialog);CheckAppearanceRows(resetDialog);
                             Check(catalog.Appearance=="OfficeTools"&&catalog.ColorMode=="Light","Preview does not commit catalog");
                         }
                         var animate=Find<CheckBox>(resetDialog,"AnimateWindows");animate.Checked=true;
                         var duration=Find<NumericUpDown>(resetDialog,"AnimationDuration");duration.Value=650;
                         Find<Button>(resetDialog,"ResetSettings").ContextMenuStrip.Items[0].PerformClick();Pump();
                         Check(!animate.Checked&&duration.Value==Catalog.DefaultAnimationDurationMs&&resetDialog.Result.Profiles.Count==catalog.Profiles.Count,"Reset must restore draft without deleting profiles");
-                        resetDialog.Close();
+                        if(SystemInformation.HighContrast)resetDialog.Close();else Find<Button>(resetDialog,"NikaSCaptionClose").PerformClick();Pump();
+                        Check(!resetDialog.Visible,"Caption close must still close settings");
                     }
                     using(var profile=new ProfileDialog(catalog,false,form.Icon,false)){
                         profile.Show(form);Pump();CheckWindowStyle(profile);

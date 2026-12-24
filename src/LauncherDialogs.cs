@@ -117,7 +117,16 @@ namespace OfficeTools {
             var generalPanel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             generalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));general.AutoScroll=true;general.Controls.Add(generalPanel);
             Row(generalPanel,Heading("Внешний вид"));
-            var appearanceRows=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=2,Margin=new Padding(8,0,0,12)};
+            var appearanceRows=new TableLayoutPanel{Name="AppearanceRows",Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,RowCount=2,Margin=new Padding(8,0,0,12),Padding=new Padding(0,0,0,3)};
+            appearanceRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            appearanceRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            // Native ComboBox has a fixed, font/DPI-dependent height. Let each row
+            // measure its full preferred height and reserve space above/below its border.
+            foreach(var chooser in new[]{appearance,colorMode}){
+                chooser.Dock=DockStyle.None;
+                chooser.Anchor=AnchorStyles.Left|AnchorStyles.Right;
+                chooser.Margin=new Padding(0,3,0,3);
+            }
             appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             appearance.Items.AddRange(new[] {"Office Tools","Классическое"});colorMode.Items.AddRange(new[]{"Системная","Светлая","Тёмная"});
             appearance.SelectedIndex=Math.Max(0,Array.IndexOf(appearanceValues,draft.Appearance));colorMode.SelectedIndex=Math.Max(0,Array.IndexOf(colorModeValues,draft.ColorMode));

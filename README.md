@@ -1,3 +1,5 @@
+> Office Launcher 0.1.1-beta037: полностью видимые границы полей оформления и общий крестик без рамки. Agenda beta014, Ticker beta016, Add-in beta004 без изменений.
+
 > Office Launcher 0.1.1-beta036: [OFFICE_TOOLS_UI v1.1](contracts/OFFICE_TOOLS_UI_v1.1.md), независимые настройки оформления; безопасное переключение; сохранение вида дерева при обновлении. Agenda beta014, Ticker beta016, Add-in beta004.
 
 > Office Launcher 0.1.1-beta035: исправлен запуск обработчика штатного дерева при обновлении надстройки; Ticker beta014, Add-in 1.1.0-beta003, Agenda beta012.
