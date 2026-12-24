@@ -12,7 +12,7 @@ namespace OfficeTools {
     internal enum ConversationState { Unverified, Absent, Current, OtherOwned, Conflict, Error }
     internal sealed class ConversationInfo {
         internal ConversationState State;
-        internal bool PackageReady, AppRunning, UnifiedReady, Legacy;
+        internal bool PackageReady, AppRunning, Legacy;
         internal string Detail;
         internal bool Can(ExtensionAction action) {
             return !AppRunning&&Legacy&&PackageReady&&action==ExtensionAction.Remove&&(State==ConversationState.Current||State==ConversationState.OtherOwned);
@@ -22,8 +22,8 @@ namespace OfficeTools {
     // Only the exact Ticker candidate implements protocol 1. No discovery, download,
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
-        internal const string Version="0.4.56-beta016";
-        internal const string ApprovedManifest="9310cd39dae88f0e63be76060d788b386b4c05b18ffdba1a28ba4b44d31a6d38";
+        internal const string Version=OutlookManager.TickerCandidateVersion;
+        internal const string ApprovedManifest="e549f920a5ce451c27b7bd3d8601764f4eb5f5695b79d800aba4e80a80bed7a5";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={
@@ -78,13 +78,11 @@ namespace OfficeTools {
         sealed class Verified : IDisposable {
             readonly FileStream[] files=new FileStream[4];
             internal readonly string Exe;
-            internal Verified(string root,string pin) {
+            internal Verified(string root) {
                 Exe=Path.Combine(DirectoryPath(root),Names[0]);
                 try {
-                    if(pin!=null&&!String.Equals(pin,ApprovedManifest,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 не соответствует согласованному комплекту beta037.");
-                    pin=ApprovedManifest;
                     for(int i=0;i<Names.Length;i++)files[i]=OpenLocal(Path.Combine(DirectoryPath(root),Names[i]));
-                    string failure=ManifestFailure(files[3],files[0],files[1],files[2],pin);
+                    string failure=ManifestFailure(files[3],files[0],files[1],files[2],ApprovedManifest);
                     if(failure!=null)throw new IOException(failure+" Запуск запрещён.");
                     var exe=AssemblyName.GetAssemblyName(Exe);
                     var dll=AssemblyName.GetAssemblyName(files[1].Name);
@@ -97,7 +95,7 @@ namespace OfficeTools {
             public void Dispose(){foreach(var stream in files)if(stream!=null)stream.Dispose();}
         }
 
-        internal static void VerifyPackageAt(string root) { using(var package=new Verified(root,null)){} }
+        internal static void VerifyPackageAt(string root) { using(var package=new Verified(root)){} }
 
         // Passive inspection also prevents migration to the unified Outlook add-in
         // while any separate tree registration (even partial/foreign) exists.
@@ -144,13 +142,13 @@ namespace OfficeTools {
                 case ConversationState.Error:return "Требуется проверка";
                 default:return "Комплект не подтверждён";}
         }
-        internal static ConversationInfo Inspect(string root,string pin) {
+        internal static ConversationInfo Inspect(string root) {
             var info=new ConversationInfo{State=ConversationState.Unverified};
             try {
                 info.AppRunning=Running();
                 info.Legacy=RegistrationExists();
                 if(info.Legacy){
-                    using(var candidate=new Verified(root,pin)){
+                    using(var candidate=new Verified(root)){
                         info.PackageReady=true;
                         info.State=Parse(Invoke(candidate,"status"));
                         info.Detail=info.State==ConversationState.Conflict
@@ -161,15 +159,15 @@ namespace OfficeTools {
                     info.State=ConversationState.Absent;
                     info.Detail="Дерево переписки управляется в настройках Office Tools Add-in.";
                 }
-            }catch(Exception ex){info.PackageReady=false;if(!info.UnifiedReady)info.State=ConversationState.Error;info.Detail=ex.Message;}
+            }catch(Exception ex){info.PackageReady=false;info.State=ConversationState.Error;info.Detail=ex.Message;}
             if(info.AppRunning)info.Detail+=" Закройте Outlook и Mail Ticker.";
             return info;
         }
-        internal static string Run(string root,string pin,ExtensionAction action) {
-            var state=Inspect(root,pin);
+        internal static string Run(string root,ExtensionAction action) {
+            var state=Inspect(root);
             if(!state.Can(action)||Running())throw new InvalidOperationException("Команда недоступна: "+state.Detail);
             if(state.Legacy){
-                using(var verified=new Verified(root,pin)){
+                using(var verified=new Verified(root)){
                     if(action!=ExtensionAction.Remove||Running()||!RegistrationExists())throw new InvalidOperationException("Прежнее дерево можно только удалить.");
                     int code=Invoke(verified,"remove");
                     if(code!=0)return "Ошибка удаления отдельного дерева (код "+code+").";

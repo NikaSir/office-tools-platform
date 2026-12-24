@@ -19,8 +19,6 @@ namespace OfficeTools {
         ExtensionInfo[] states;
         ExplorerInfo explorer;
         ConversationInfo tree;
-        string treePin;
-        readonly NikaSSettingsButton approve=new NikaSSettingsButton{Name="ApproveTreePackage",Text="Подтвердить SHA-256"};
         const int ExplorerRow=2, TreeRow=3;
         bool busy,checking,keepAlive,refreshPending,initializingRows;
         int refreshGeneration;
@@ -28,15 +26,15 @@ namespace OfficeTools {
         internal bool OperationInProgress=>busy;
         readonly Func<ExtensionSpec,ExtensionInfo> inspect;
         readonly Func<ExplorerInfo> inspectExplorer;
-        readonly Func<string,ConversationInfo> inspectTree;
+        readonly Func<ConversationInfo> inspectTree;
         readonly Func<bool> allowMutation;
-        internal ExtensionsDialog(string root,Icon icon,bool demo=false,Func<ExtensionSpec,ExtensionInfo> inspect=null,Func<ExplorerInfo> inspectExplorer=null,Func<string,ConversationInfo> inspectTree=null,Func<bool> allowMutation=null,bool keepAlive=false) {
+        internal ExtensionsDialog(string root,Icon icon,bool demo=false,Func<ExtensionSpec,ExtensionInfo> inspect=null,Func<ExplorerInfo> inspectExplorer=null,Func<ConversationInfo> inspectTree=null,Func<bool> allowMutation=null,bool keepAlive=false) {
             this.root=root;this.demo=demo;this.keepAlive=keepAlive;
             SuspendLayout();
             this.allowMutation=allowMutation??(()=>true);
             this.inspect=inspect??(spec=>OfficeExtensions.Inspect(root,spec));
             this.inspectExplorer=inspectExplorer??(()=>ExplorerExtension.ReadState(root));
-            this.inspectTree=inspectTree??(pin=>ConversationExtension.Inspect(root,pin));
+            this.inspectTree=inspectTree??(()=>ConversationExtension.Inspect(root));
             Text="Расширения Office";Icon=icon;Size=new Size(920,560);MinimumSize=new Size(700,470);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
             var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(24,16,24,18)};
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -47,12 +45,11 @@ namespace OfficeTools {
             list.Columns.Add("Расширение",240);list.Columns.Add("Состояние",320);list.Columns.Add("Комплект",145);
             body.Controls.Add(list,0,1);body.Controls.Add(detail,0,2);
             var commands=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=Padding.Empty};
-            commands.Controls.AddRange(new Control[]{install,update,remove,approve,refresh});body.Controls.Add(commands,0,3);body.Controls.Add(result,0,4);
+            commands.Controls.AddRange(new Control[]{install,update,remove,refresh});body.Controls.Add(commands,0,3);body.Controls.Add(result,0,4);
             Controls.Add(body);Controls.Add(DialogChrome.Footer(close,null));CancelButton=close;
             Brand.Apply(this);Brand.ButtonStyle(close,false);
             list.SelectedIndexChanged+=(s,e)=>{if(!initializingRows)SetCommands();};
             refresh.Click+=async(s,e)=>await RefreshState();
-            approve.Click+=(s,e)=>Approve();
             install.Click+=(s,e)=>Execute(ExtensionAction.Install);
             update.Click+=(s,e)=>Execute(states!=null&&Selected>=0&&Selected<states.Length&&states[Selected]!=null&&states[Selected].State==ExtensionState.NeedsRecovery?ExtensionAction.Recover:ExtensionAction.Update);
             remove.Click+=(s,e)=>Execute(ExtensionAction.Remove);
@@ -69,7 +66,7 @@ namespace OfficeTools {
             VisibleChanged+=(s,e)=>{
                 if(Disposing||IsDisposed)return;
                 if(Visible){if(demo)ShowDemo();else{refreshPending=true;SetCommands();openTimer.Start();}}
-                else if(this.keepAlive){openTimer.Stop();refreshPending=false;refreshGeneration++;treePin=null;tree=null;if(list.Items.Count>TreeRow)list.Items.RemoveAt(TreeRow);SetCommands();}
+                else if(this.keepAlive){openTimer.Stop();refreshPending=false;refreshGeneration++;tree=null;if(list.Items.Count>TreeRow)list.Items.RemoveAt(TreeRow);SetCommands();}
             };
             ResumeLayout(true);
         }
@@ -108,7 +105,7 @@ namespace OfficeTools {
             if(checking||busy){refreshPending=true;return;}
             if(demo){ShowDemo();return;}
             checking=true;refreshPending=false;result.Text="Проверка состояния…";SetCommands();
-            int generation=refreshGeneration;string pin=treePin;
+            int generation=refreshGeneration;
             try{
                 for(int i=0;i<OfficeExtensions.Specs.Length;i++){
                     var spec=OfficeExtensions.Specs[i];
@@ -120,35 +117,9 @@ namespace OfficeTools {
                 try{exp=await Task.Run(inspectExplorer);}catch(Exception ex){exp=new ExplorerInfo{Known=false,Status="Требуется проверка",Detail=ex.Message};}
                 if(!Alive||generation!=refreshGeneration||!Visible)return;PutExplorer(exp);
                 ConversationInfo conversation;
-                try{conversation=await Task.Run(()=>inspectTree(pin));}catch(Exception ex){conversation=new ConversationInfo{State=ConversationState.Error,Legacy=true,Detail=ex.Message};}
+                try{conversation=await Task.Run(inspectTree);}catch(Exception ex){conversation=new ConversationInfo{State=ConversationState.Error,Legacy=true,Detail=ex.Message};}
                 if(!Alive||generation!=refreshGeneration||!Visible)return;PutTree(conversation);result.Text="Проверка завершена.";
             }finally{checking=false;if(Alive){SetCommands();if(Visible&&refreshPending)openTimer.Start();}}
-        }
-        sealed class ApprovalWindow:NikaSWindow {
-            internal void ApplyChrome(){InitializeNikaSChrome();ApplyLauncherAppearance();}
-        }
-        async void Approve(){
-            if(busy||checking||refreshPending||demo||Selected!=TreeRow)return;
-            using(var dialog=new ApprovalWindow{Text="Подтверждение комплекта дерева",Size=new Size(650,285),MinimumSize=new Size(550,250),
-                StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false}){
-                Brand.FormStyle(dialog);
-                var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(20)};
-                content.RowStyles.Add(new RowStyle(SizeType.Percent,100));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta037 уже содержит независимую проверенную сумму."},0,0);
-                var digest=new TextBox{Name="TreeManifestDigest",Dock=DockStyle.Fill,MaxLength=64,Text=treePin??"",AccessibleName="SHA-256 манифеста из CI"};
-                content.Controls.Add(digest,0,1);
-                var footer=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};
-                var cancel=new NikaSSettingsButton{Text="Отмена",DialogResult=DialogResult.Cancel};
-                var ok=new NikaSSettingsButton{Text="Проверить",DialogResult=DialogResult.OK,Enabled=ConversationExtension.ValidDigest(digest.Text.Trim())};
-                digest.TextChanged+=(s,e)=>ok.Enabled=ConversationExtension.ValidDigest(digest.Text.Trim());
-                footer.Controls.Add(cancel);footer.Controls.Add(ok);content.Controls.Add(footer,0,2);
-                dialog.Controls.Add(content);dialog.AcceptButton=ok;dialog.CancelButton=cancel;
-                Brand.Apply(dialog);Brand.ButtonStyle(ok,true);
-                dialog.ApplyChrome();
-                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                treePin=digest.Text.Trim();
-            }
-            await RefreshState();
         }
         bool Can(int index,ExtensionAction action){
             if(index==TreeRow)return tree!=null&&tree.Can(action);
@@ -160,7 +131,6 @@ namespace OfficeTools {
             install.Enabled=!busy&&!checking&&!refreshPending&&!demo&&Can(i,ExtensionAction.Install);
             update.Enabled=!busy&&!checking&&!refreshPending&&!demo&&(Can(i,ExtensionAction.Update)||(state!=null&&state.Can(ExtensionAction.Recover)));
             remove.Enabled=!busy&&!checking&&!refreshPending&&!demo&&Can(i,ExtensionAction.Remove);
-            approve.Visible=i==TreeRow;approve.Enabled=!busy&&!checking&&!refreshPending&&!demo&&i==TreeRow;
             refresh.Enabled=!busy&&!checking&&!refreshPending;close.Enabled=!busy;
             Brand.ButtonStyle(install,install.Enabled);Brand.ButtonStyle(update,!install.Enabled&&update.Enabled);
             detail.Text=refreshPending?"Сохранённые данные. Ожидается повторная проверка.":demo?"Демонстрационные данные. Команды установки отключены.":i==ExplorerRow?(explorer?.Detail??"Проверяется…"):i==TreeRow?(tree?.Detail??"Проверяется…"):state==null?(checking?"Проверяется…":"Выберите расширение."):String.IsNullOrWhiteSpace(state.Detail)?"Сохраните документы и закройте выбранное приложение Office перед изменением.":state.Detail;
@@ -181,7 +151,7 @@ namespace OfficeTools {
             if(!allowMutation()){MessageBox.Show(this,"Дождитесь завершения запуска приложений Launcher.","Расширения");return;}
             busy=true;result.Text="Выполняется: "+verb+"…";SetCommands();
             string message;
-            try{message=await Task.Run(()=>isTree?ConversationExtension.Run(root,treePin,action):isExplorer?ExplorerExtension.Run(root,action):OfficeExtensions.Run(root,spec,action));}
+            try{message=await Task.Run(()=>isTree?ConversationExtension.Run(root,action):isExplorer?ExplorerExtension.Run(root,action):OfficeExtensions.Run(root,spec,action));}
             catch(Exception ex){message=ex.Message;}
             finally{busy=false;}
             await RefreshState();if(!Alive)return;

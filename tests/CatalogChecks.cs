@@ -84,17 +84,16 @@ class CatalogChecks {
        "Conflict permits removing the unified add-in, not replacing the separate tree");
    var tree=new ConversationInfo{PackageReady=true,State=ConversationState.Absent};
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Tree cannot enable a separate add-in when unified host is not verified");
-   tree.UnifiedReady=true;Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Unified tree is managed in Add-in settings");
    tree.State=ConversationState.Current;
    Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Install),"No normal tree actions in Launcher");
    tree.AppRunning=true;Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update),"Running app gate");
    tree.AppRunning=false;tree.State=ConversationState.Conflict;
    Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
-   tree.Legacy=true;tree.UnifiedReady=false;tree.State=ConversationState.OtherOwned;
+   tree.Legacy=true;tree.State=ConversationState.OtherOwned;
    Check(!tree.Can(ExtensionAction.Update)&&tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Install),"Old standalone tree can only be removed");
    tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
-   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta014")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta014-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta015")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta015+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta015-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta014-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta005")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta005+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta005-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta006-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta007")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta008-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta009-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta010-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta011-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta012-custom")&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta013")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta004+"+new string('a',40))&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
@@ -104,8 +103,8 @@ class CatalogChecks {
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
        !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta016-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta017-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta018")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
@@ -128,7 +127,7 @@ class CatalogChecks {
        exe.Position=0;exe.WriteByte(1);manifest.Position=487;manifest.WriteByte(1);
        Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Manifest tampering rejected");
    }
-   Check(!ConversationExtension.Inspect(layout,null).PackageReady,"No trusted digest, no subprocess");
+   Check(!ConversationExtension.Inspect(layout).PackageReady,"Missing verified package, no subprocess");
    var explorer=new ExplorerInfo{Known=true,Supported=true,SignedCandidate=false};
    Check(!explorer.Can(ExtensionAction.Install),"Unsigned MSIX blocked");
    explorer.SignedCandidate=true;Check(explorer.Can(ExtensionAction.Install),"Verified candidate install policy");

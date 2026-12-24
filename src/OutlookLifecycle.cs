@@ -21,9 +21,6 @@ namespace OfficeTools
         private const string DosDevicePrefix = @"\\?\";
         private const string OutlookFileName = "OUTLOOK.EXE";
         private const string FrameClass = "rctrl_renwnd32";
-        private const int InboxFolder = 6;
-        private const int MinimizedWindow = 1;
-        private const int NormalWindow = 2;
         private const uint WmClose = 0x0010;
         private const uint GwOwner = 4;
         private const int CloseTimeoutMs = 4500;

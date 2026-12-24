@@ -107,10 +107,10 @@ function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
             $reg.SetValue('PackageVersion','1.1.0-beta002')
             $reg.SetValue('TreeExperimentEnabled',0)
             Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Regression: beta002 worker denied despite enabled v2 settings'
-            $reg.SetValue('PackageVersion','1.1.0-beta004')
+            $reg.SetValue('PackageVersion','1.1.0-beta005')
             Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Missing standard capability must not fall through to legacy flag'
             $reg.SetValue('TreePreferenceSchema',2)
-            $reg.SetValue('PackageVersion','1.1.0-beta004')
+            $reg.SetValue('PackageVersion','1.1.0-beta005')
             Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Known preference capability must survive package version changes'
             $old=$root.CreateSubKey('Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin')
             try{
@@ -213,6 +213,7 @@ Unpack $launcherZip $launchDir
 Copy-Contents $launchDir $stage
 Copy-Item "$repo/ci/README_*.txt" $stage
 Copy-Item "$repo/ci/ROADMAP-v1.1.md" "$stage/ROADMAP-v1.1.md"
+Copy-Item "$repo/ci/CODE_REVIEW_beta038.md" "$stage/CODE_REVIEW_beta038.md"
 Verify-Binaries $stage $true
 # Verify again after restoration before creating the user-facing archive.
 Verify-Binaries $stage

@@ -54,24 +54,28 @@ namespace OfficeTools {
                 Thread.Sleep(Math.Min(100,Math.Max(1,milliseconds-(int)clock.ElapsedMilliseconds)));
             }while(true);
         }
+        internal const string TickerCandidateVersion="0.4.56-beta017";
         internal static bool CompatibleTickerVersion(string value){
-            return String.Equals(value,"0.4.56-beta016",StringComparison.Ordinal);
+            return String.Equals(value,TickerCandidateVersion,StringComparison.Ordinal);
         }
+        internal const string AgendaCandidateVersion="0.1.1-beta015";
+        static readonly string[] SupportedAgendaVersions={"0.1.1-beta002","0.1.1-beta003","0.1.1-beta004","0.1.1-beta005","0.1.1-beta006","0.1.1-beta007","0.1.1-beta008","0.1.1-beta009","0.1.1-beta010","0.1.1-beta011","0.1.1-beta012","0.1.1-beta014",AgendaCandidateVersion};
         // The SDK embeds SourceRevisionId in ProductVersion for the compact Agenda build.
         // Match only the intended prerelease and an optional full hexadecimal Git revision.
         internal static bool CompatibleAgendaVersion(string value){
             if(value==null)return false;
-            string candidate=value.StartsWith("0.1.1-beta014",StringComparison.Ordinal)?"0.1.1-beta014":value.StartsWith("0.1.1-beta012",StringComparison.Ordinal)?"0.1.1-beta012":value.StartsWith("0.1.1-beta011",StringComparison.Ordinal)?"0.1.1-beta011":value.StartsWith("0.1.1-beta010",StringComparison.Ordinal)?"0.1.1-beta010":value.StartsWith("0.1.1-beta009",StringComparison.Ordinal)?"0.1.1-beta009":value.StartsWith("0.1.1-beta008",StringComparison.Ordinal)?"0.1.1-beta008":value.StartsWith("0.1.1-beta007",StringComparison.Ordinal)?"0.1.1-beta007":value.StartsWith("0.1.1-beta006",StringComparison.Ordinal)?"0.1.1-beta006":value.StartsWith("0.1.1-beta005",StringComparison.Ordinal)?"0.1.1-beta005":value.StartsWith("0.1.1-beta004",StringComparison.Ordinal)?"0.1.1-beta004":value.StartsWith("0.1.1-beta003",StringComparison.Ordinal)?"0.1.1-beta003":"0.1.1-beta002";
-            if(String.Equals(value,candidate,StringComparison.Ordinal))return true;
-            if(!value.StartsWith(candidate+"+",StringComparison.Ordinal))return false;
-            var revision=value.Substring(candidate.Length+1);
+            int plus=value.IndexOf('+');
+            string candidate=plus<0?value:value.Substring(0,plus);
+            if(!SupportedAgendaVersions.Contains(candidate,StringComparer.Ordinal))return false;
+            if(plus<0)return true;
+            var revision=value.Substring(plus+1);
             return (revision.Length==40||revision.Length==64)&&revision.All(c=>(c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F'));
         }
         internal static OutlookManager TryAcquire(Catalog config,out string status){
             status="Управление выключено";if(!config.ManageOutlook)return null;
             try{
                 if(ClientsRunning()){status="Закройте Agenda и Ticker и перезапустите Launcher";return null;}
-                foreach(var spec in new[]{new[]{"OfficeAgenda.exe","0.1.1-beta014"},new[]{"OfficeMailTicker.exe","0.4.56-beta016"}}){
+                foreach(var spec in new[]{new[]{"OfficeAgenda.exe",AgendaCandidateVersion},new[]{"OfficeMailTicker.exe",TickerCandidateVersion}}){
                     var matches=config.Entries.Where(e=>e.Kind=="external-exe").Select(e=>new {Entry=e,Path=Layout.Resolve(Store.Root,e.Target)})
                         .Where(x=>String.Equals(Path.GetFileName(x.Path),spec[0],StringComparison.OrdinalIgnoreCase)).ToArray();
                     var eligible=matches.Where(x=>OwnedTool.Eligible(Store.Root,x.Entry,x.Path)).ToArray();
