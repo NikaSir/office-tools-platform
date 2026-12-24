@@ -90,7 +90,7 @@ namespace OfficeTools {
             try{
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-                var catalog=new Catalog{Entries=new List<Entry>{
+                var catalog=new Catalog{ColorMode="Light",Entries=new List<Entry>{
                     Item("1","Office Agenda","./Apps/Office Agenda/OfficeAgenda.exe","Office Tools"),
                     Item("2","Office Mail Ticker","./Apps/Office Mail Ticker/OfficeMailTicker.exe","Office Tools"),
                     Item("3","Office Link","./Apps/Office Link/OfficeLink.exe","Office Tools"),
@@ -140,14 +140,14 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta035-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-beta036-");
                     Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
                         Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
-                        Check(Brand.Version=="0.1.1-beta035","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.1-beta036","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         Check(!Find<Button>(extensions,"ApproveTreePackage").Visible,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
@@ -190,6 +190,17 @@ namespace OfficeTools {
                     }
                     using(var resetDialog=new ProfileDialog(catalog,false,form.Icon,false,null,0)){
                         resetDialog.Show(form);Pump();
+                        var style=Find<ComboBox>(resetDialog,"Appearance");var color=Find<ComboBox>(resetDialog,"ColorMode");
+                        Check(style.Items.Cast<string>().SequenceEqual(new[]{"Office Tools","Классическое"})&&color.Items.Cast<string>().SequenceEqual(new[]{"Системная","Светлая","Тёмная"}),"Unified appearance labels");
+                        if(!SystemInformation.HighContrast){
+                            var handle=style.Handle;style.DroppedDown=true;Pump();style.SelectedIndex=1;Pump();
+                            Check(style.Handle==handle,"Open dropdown must retain its native handle");
+                            style.DroppedDown=false;Pump();Check(resetDialog.ThemeClassic,"Classic preview");
+                            color.SelectedIndex=2;Pump();Check(resetDialog.ThemeDark,"Dark preview");
+                            style.SelectedIndex=0;Pump();Check(!resetDialog.ThemeClassic&&resetDialog.ThemeDark,"Office Tools dark preview");
+                            color.SelectedIndex=1;Pump();CheckWindowStyle(resetDialog);
+                            Check(catalog.Appearance=="OfficeTools"&&catalog.ColorMode=="Light","Preview does not commit catalog");
+                        }
                         var animate=Find<CheckBox>(resetDialog,"AnimateWindows");animate.Checked=true;
                         var duration=Find<NumericUpDown>(resetDialog,"AnimationDuration");duration.Value=650;
                         Find<Button>(resetDialog,"ResetSettings").ContextMenuStrip.Items[0].PerformClick();Pump();

@@ -5,8 +5,25 @@ using System.Reflection;
 using System.Windows.Forms;
 
 namespace OfficeTools {
+    internal interface ILauncherAppearance {
+        bool ThemeClassic {get;}
+        bool ThemeDark {get;}
+    }
+    internal static class LauncherAppearance {
+        internal static string Style="OfficeTools", Mode="Light";
+        internal static bool IsDark(string mode) {
+            if(SystemInformation.HighContrast)return false;
+            if(mode=="Dark")return true;
+            if(mode!="System")return false;
+            try {using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                return key!=null&&Equals(key.GetValue("AppsUseLightTheme"),0);}
+            catch(Exception ex) when(ex is UnauthorizedAccessException||ex is System.Security.SecurityException||ex is IOException){return false;}
+        }
+        internal static bool Classic(Control control)=>((control.FindForm() as ILauncherAppearance)?.ThemeClassic??Style=="Classic")||SystemInformation.HighContrast;
+        internal static bool Dark(Control control)=>!SystemInformation.HighContrast&&((control.FindForm() as ILauncherAppearance)?.ThemeDark??IsDark(Mode));
+    }
     internal static class Brand {
-        internal const string Version="0.1.1-beta035";
+        internal const string Version="0.1.1-beta036";
         static readonly Color Ink=NikaSColors.Ink, Accent=NikaSColors.Action, Header=Color.FromArgb(255,233,168), Border=Color.FromArgb(131,142,155);
         internal static Icon Load(string key,int size=32) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icons."+key+".ico")) {
@@ -53,9 +70,45 @@ namespace OfficeTools {
             }
             return Artwork(key,size);
         }
+        internal static void ApplyMenu(ContextMenuStrip menu,bool dark) {
+            menu.ForeColor=dark?DarkColors.Ink:Color.Empty;
+            if(dark)menu.Renderer=new TickerDarkMenuRenderer();else menu.RenderMode=ToolStripRenderMode.ManagerRenderMode;
+        }
+        internal static void ApplyTheme(Control control,bool classic,bool dark) {
+            bool palette=!SystemInformation.HighContrast&&(!classic||dark);
+            Color surface=palette?(dark?DarkColors.Surface:NikaSColors.Surface):SystemColors.Control;
+            Color ink=palette?(dark?DarkColors.Ink:NikaSColors.Ink):SystemColors.ControlText;
+            if(control is NikaSSettingsChoice choice){choice.Dark=dark;choice.Styled=palette;}
+            else if(control is NikaSSettingsPages pages){pages.Styled=palette;}
+            else if(control is NikaSSettingsTabStrip strip){strip.Dark=dark;strip.Visible=palette;}
+            else if(control is NikaSSettingsTabStrip.TabButton tab){tab.Dark=dark;tab.Classic=classic;tab.Invalidate();}
+            else if(control is NikaSSettingsCheckBox check){check.Dark=dark;check.Styled=palette;check.ForeColor=ink;}
+            else if(control is NikaSSettingsButton button){button.Dark=dark;button.Styled=palette;button.BackColor=palette?surface:Color.Empty;button.ForeColor=palette?ink:Color.Empty;button.Invalidate();}
+            else if(control is Button basic){
+                if(basic.Name=="AppCard"){CardStyle(basic);basic.Invalidate();}
+                else {basic.UseVisualStyleBackColor=!palette;basic.FlatStyle=palette?FlatStyle.Flat:FlatStyle.System;basic.BackColor=palette?surface:Color.Empty;basic.ForeColor=palette?ink:Color.Empty;basic.FlatAppearance.BorderColor=dark?DarkColors.Border:NikaSColors.Border;basic.FlatAppearance.MouseOverBackColor=dark?DarkColors.Selected:NikaSColors.Selected;}
+            }
+            else if(control is ListView||control is TextBoxBase||control is ComboBox||control is ListBox||control is NumericUpDown){
+                control.BackColor=palette?(dark?DarkColors.Canvas:NikaSColors.Surface):Color.Empty;control.ForeColor=palette?ink:Color.Empty;
+            }
+            else if(control is TabPage page){page.UseVisualStyleBackColor=!palette;page.BackColor=palette?surface:Color.Empty;page.ForeColor=ink;}
+            else if(control is Panel){control.BackColor=surface;control.ForeColor=ink;}
+            else if(control is Label){
+                bool secondary=control.Name=="DialogVersion"||control.Name=="LauncherVersion"||control.Name=="ProfileCount"||control.Name=="StartupStatus";
+                control.ForeColor=palette&&secondary?(dark?DarkColors.Secondary:NikaSColors.Secondary):ink;
+            }
+            else if(control is CheckBox)control.ForeColor=ink;
+            if(control.ContextMenuStrip!=null)ApplyMenu(control.ContextMenuStrip,dark);
+            foreach(Control child in control.Controls)ApplyTheme(child,classic,dark);
+            control.Invalidate();
+        }
         internal static void CardStyle(Button b) {
-            b.FlatStyle=SystemInformation.HighContrast?FlatStyle.System:FlatStyle.Flat;
-            if(!SystemInformation.HighContrast){b.UseVisualStyleBackColor=false;b.BackColor=Color.White;b.ForeColor=Ink;b.FlatAppearance.BorderColor=Color.FromArgb(209,213,219);b.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,249,230);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(255,242,200);}
+            bool dark=LauncherAppearance.Dark(b), palette=!SystemInformation.HighContrast&&(!LauncherAppearance.Classic(b)||dark);
+            b.FlatStyle=palette?FlatStyle.Flat:FlatStyle.System;
+            b.UseVisualStyleBackColor=!palette;
+            b.BackColor=palette?(dark?DarkColors.Surface:Color.White):Color.Empty;
+            b.ForeColor=palette?(dark?DarkColors.Ink:Ink):Color.Empty;
+            if(palette){b.FlatAppearance.BorderColor=dark?DarkColors.Border:NikaSColors.Border;b.FlatAppearance.MouseOverBackColor=dark?DarkColors.Selected:NikaSColors.Selected;b.FlatAppearance.MouseDownBackColor=dark?DarkColors.Canvas:NikaSColors.Selected;}
         }
         internal static void FormStyle(Form form) {
             form.Font=new Font("Segoe UI",11F,FontStyle.Regular,GraphicsUnit.Point);
@@ -74,7 +127,7 @@ namespace OfficeTools {
         }
         internal static void ButtonStyle(Button b,bool primary) {
             b.MinimumSize=new Size(b.MinimumSize.Width,Math.Max(b.MinimumSize.Height,34));b.AutoSize=true;b.Padding=new Padding(8,3,8,3);
-            if(b is NikaSSettingsButton styled){styled.Kind=primary?NikaSSettingsButtonKind.Primary:NikaSSettingsButtonKind.Neutral;styled.Styled=!SystemInformation.HighContrast;styled.FlatStyle=FlatStyle.Standard;styled.Padding=new Padding(14,3,14,3);styled.Invalidate();return;}
+            if(b is NikaSSettingsButton styled){styled.Kind=primary?NikaSSettingsButtonKind.Primary:NikaSSettingsButtonKind.Neutral;styled.Dark=LauncherAppearance.Dark(b);styled.Styled=!SystemInformation.HighContrast&&(!LauncherAppearance.Classic(b)||styled.Dark);styled.FlatStyle=FlatStyle.Standard;styled.Padding=new Padding(14,3,14,3);styled.Invalidate();return;}
             if(SystemInformation.HighContrast)return;
             b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Border;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,242,200);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(255,233,168);
             b.UseVisualStyleBackColor=false;b.BackColor=primary?Accent:Color.White;b.ForeColor=Ink;

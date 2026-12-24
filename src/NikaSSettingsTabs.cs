@@ -141,6 +141,7 @@ namespace OfficeTools
             private bool selected;
 
             internal bool Dark { get; set; }
+            internal bool Classic { get; set; }
 
             internal TabButton()
             {
@@ -186,11 +187,15 @@ namespace OfficeTools
                 Graphics graphics = args.Graphics;
                 Color surface = SystemInformation.HighContrast ? SystemColors.Control : Dark ? DarkColors.Surface : NikaSColors.Surface;
                 Color ink = SystemInformation.HighContrast ? SystemColors.ControlText : Dark ? DarkColors.Ink : NikaSColors.Ink;
+                if(Classic&&!Dark&&!SystemInformation.HighContrast){
+                    surface=selected?SystemColors.Window:SystemColors.Control;
+                    ink=SystemColors.ControlText;
+                }
                 graphics.Clear(surface);
                 if (selected)
                 {
                     int underline = ScalePixels(3);
-                    using (var accent = new SolidBrush(SystemInformation.HighContrast ? SystemColors.Highlight : NikaSColors.Action))
+                    using (var accent = new SolidBrush(SystemInformation.HighContrast || Classic&&!Dark ? SystemColors.Highlight : NikaSColors.Action))
                         graphics.FillRectangle(accent, 0, bounds.Bottom - underline, bounds.Width, underline);
                 }
 

@@ -94,7 +94,7 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Update)&&tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Install),"Old standalone tree can only be removed");
    tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
-   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.1-beta014")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta014-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta005")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta005+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta005-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta006-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta007")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta008-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta009-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta010-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta011-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta012-custom")&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta013")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta004+"+new string('a',40))&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
        OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
@@ -104,8 +104,8 @@ class CatalogChecks {
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
        !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
        !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta014-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta016-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
@@ -209,10 +209,15 @@ class CatalogChecks {
    Check(OfficeDiscovery.FindNew(layout,office,fake).Count==0,"MSOffice deduplication");
    Check(OfficeDiscovery.FindNew(layout,new[]{office[0]},fake).Count==1,"MSOffice retains manually added targets");
    // Simulate an existing beta010 catalog without the optional preset marker.
-   var oldCatalog=new Catalog{SeededPresets=null};
+   Check(new Catalog().ColorMode=="System","New catalog follows system");
+   var oldCatalog=new Catalog{SeededPresets=null,Appearance=null,ColorMode=null};
    var oldPath=Path.Combine(Path.GetDirectoryName(path),"beta010.json");
    using(var stream=File.Create(oldPath))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,oldCatalog);
    var seeded=Store.Load(oldPath);Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
+   Check(seeded.Appearance=="OfficeTools"&&seeded.ColorMode=="Light","Older catalog preserves light Office Tools");
+   var appearancePath=Path.Combine(Path.GetDirectoryName(path),"appearance.json");
+   var draft=seeded.Copy();draft.Appearance="Classic";draft.ColorMode="Dark";Store.Save(appearancePath,draft);
+   var reread=Store.Load(appearancePath);Check(reread.Appearance=="Classic"&&reread.ColorMode=="Dark"&&seeded.ColorMode=="Light","Local appearance round-trip and independent draft");
    var work=seeded.Profiles[0];seeded.AutoStartProfileId=work.Id;
    Check(!ProfilePresets.Ensure(layout,seeded),"No empty presets with no applications");
    // Existing fixture files from AppDiscovery and OfficeDiscovery; recreate canonical ticker at direct path.

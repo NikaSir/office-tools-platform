@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools
 {
-    internal class NikaSWindow : Form
+    internal class NikaSWindow : Form, ILauncherAppearance
     {
         private const int ResizeInset = 6;
         private const int CornerGripSize = 16;
@@ -45,6 +45,42 @@ namespace OfficeTools
         private CaptionButton minimizeButton;
         private CaptionButton maximizeButton;
         private bool chromeStyled;
+        private string appearanceStyle, appearanceMode;
+        private bool themeSubscribed;
+        public bool ThemeClassic {get;private set;}
+        public bool ThemeDark {get;private set;}
+        internal Color ThemeBorder => ThemeDark ? DarkColors.Border : NikaSColors.Border;
+
+        internal void SetAppearance(string style,string mode) {
+            appearanceStyle=style;appearanceMode=mode;RefreshAppearance();
+        }
+        protected void ApplyLauncherAppearance() {
+            SetAppearance(LauncherAppearance.Style,LauncherAppearance.Mode);
+        }
+        private void RefreshAppearance() {
+            if(header==null||appearanceStyle==null||IsDisposed||Disposing)return;
+            ThemeClassic=appearanceStyle=="Classic"||SystemInformation.HighContrast;
+            ThemeDark=LauncherAppearance.IsDark(appearanceMode);
+            bool palette=!SystemInformation.HighContrast&&(!ThemeClassic||ThemeDark);
+            SuspendLayout();
+            try {
+                BackColor=palette?(ThemeDark?DarkColors.Surface:NikaSColors.Surface):SystemColors.Control;
+                ForeColor=palette?(ThemeDark?DarkColors.Ink:NikaSColors.Ink):SystemColors.ControlText;
+                foreach(Control child in Controls)
+                    if(child!=header&&child!=headerUnderlay&&child!=resizeGrip)Brand.ApplyTheme(child,ThemeClassic,ThemeDark);
+                ApplyNikaSChrome(!ThemeClassic,ThemeDark,ThemeBorder);
+                OnAppearanceApplied();
+            }finally{ResumeLayout(true);Invalidate(true);}
+        }
+        protected virtual void OnAppearanceApplied(){}
+        private void UserPreferenceChanged(object sender,Microsoft.Win32.UserPreferenceChangedEventArgs args){
+            if(!IsHandleCreated||IsDisposed||Disposing)return;
+            try{BeginInvoke((Action)(()=>{if(!IsDisposed&&!Disposing)RefreshAppearance();}));}
+            catch(InvalidOperationException){}
+        }
+        protected override void OnSystemColorsChanged(EventArgs args){
+            base.OnSystemColorsChanged(args);if(appearanceStyle!=null)RefreshAppearance();
+        }
         private bool chromeDark;
         private bool chromeMaximized;
         private Color chromeBorder;
@@ -370,8 +406,14 @@ namespace OfficeTools
         protected override void OnHandleCreated(EventArgs args)
         {
             base.OnHandleCreated(args);
+            if(!themeSubscribed){Microsoft.Win32.SystemEvents.UserPreferenceChanged+=UserPreferenceChanged;themeSubscribed=true;}
             if (chromeStyled || chromeDark)
                 UpdateFrame();
+        }
+
+        protected override void OnHandleDestroyed(EventArgs args){
+            if(themeSubscribed){Microsoft.Win32.SystemEvents.UserPreferenceChanged-=UserPreferenceChanged;themeSubscribed=false;}
+            base.OnHandleDestroyed(args);
         }
 
         protected override void OnDpiChanged(DpiChangedEventArgs args)

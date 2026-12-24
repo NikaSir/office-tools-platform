@@ -1,3 +1,5 @@
+> Office Launcher 0.1.1-beta036: [OFFICE_TOOLS_UI v1.1](contracts/OFFICE_TOOLS_UI_v1.1.md), независимые настройки оформления; безопасное переключение; сохранение вида дерева при обновлении. Agenda beta014, Ticker beta016, Add-in beta004.
+
 > Office Launcher 0.1.1-beta035: исправлен запуск обработчика штатного дерева при обновлении надстройки; Ticker beta014, Add-in 1.1.0-beta003, Agenda beta012.
 
 > Office Launcher 0.1.1-beta034: Agenda beta012 — псевдонимы владельцев ВКС; Add-in 1.1.0-beta002 — возвращена штатная кнопка дерева; Ticker beta013 без изменений.

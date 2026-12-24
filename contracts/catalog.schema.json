@@ -126,6 +126,19 @@
         "minLength": 1,
         "maxLength": 100
       }
+    },
+    "appearance": {
+      "enum": [
+        "OfficeTools",
+        "Classic"
+      ]
+    },
+    "colorMode": {
+      "enum": [
+        "System",
+        "Light",
+        "Dark"
+      ]
     }
   }
 }

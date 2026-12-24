@@ -61,7 +61,7 @@ namespace OfficeTools {
                 if(busy){e.Cancel=true;return;}
                 if(this.keepAlive&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();SavePlacement(false);}
             };
-            InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
+            InitializeNikaSChrome();ApplyLauncherAppearance();
             if(!demo)RememberPlacement("extensions-window.txt");
             // Populate lightweight placeholders before showing the window; no OS probes in the constructor.
             if(demo)ShowDemo();else ResetRows();
@@ -125,7 +125,7 @@ namespace OfficeTools {
             }finally{checking=false;if(Alive){SetCommands();if(Visible&&refreshPending)openTimer.Start();}}
         }
         sealed class ApprovalWindow:NikaSWindow {
-            internal void ApplyChrome(){InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);}
+            internal void ApplyChrome(){InitializeNikaSChrome();ApplyLauncherAppearance();}
         }
         async void Approve(){
             if(busy||checking||refreshPending||demo||Selected!=TreeRow)return;
@@ -134,7 +134,7 @@ namespace OfficeTools {
                 Brand.FormStyle(dialog);
                 var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(20)};
                 content.RowStyles.Add(new RowStyle(SizeType.Percent,100));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta035 уже содержит независимую проверенную сумму."},0,0);
+                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta036 уже содержит независимую проверенную сумму."},0,0);
                 var digest=new TextBox{Name="TreeManifestDigest",Dock=DockStyle.Fill,MaxLength=64,Text=treePin??"",AccessibleName="SHA-256 манифеста из CI"};
                 content.Controls.Add(digest,0,1);
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};

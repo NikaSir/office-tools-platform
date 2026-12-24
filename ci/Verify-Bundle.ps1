@@ -107,7 +107,7 @@ function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
             $reg.SetValue('PackageVersion','1.1.0-beta002')
             $reg.SetValue('TreeExperimentEnabled',0)
             Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Regression: beta002 worker denied despite enabled v2 settings'
-            $reg.SetValue('PackageVersion','1.1.0-beta003')
+            $reg.SetValue('PackageVersion','1.1.0-beta004')
             Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Missing standard capability must not fall through to legacy flag'
             $reg.SetValue('TreePreferenceSchema',2)
             $reg.SetValue('PackageVersion','1.1.0-beta004')

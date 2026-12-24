@@ -22,7 +22,7 @@ namespace OfficeTools {
             ok.MinimumSize=new Size(108,36);commands.Controls.Add(ok);bar.Controls.Add(commands,1,0);
             if(reset!=null){reset.MinimumSize=new Size(0,36);reset.Anchor=AnchorStyles.Left;bar.Controls.Add(reset,0,0);}
             if(cancel!=null){var font=new Font("Segoe UI",11f,FontStyle.Bold,GraphicsUnit.Point);ok.Font=font;ok.Disposed+=(s,e)=>font.Dispose();}
-            bar.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,bar.ClientSize.Width,0);};
+            bar.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(LauncherAppearance.Dark(bar)?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,bar.ClientSize.Width,0);};
             footer.Controls.Add(bar,0,1);return footer;
         }
     }
@@ -31,6 +31,10 @@ namespace OfficeTools {
         readonly NikaSSettingsChoice selector=new NikaSSettingsChoice{Name="ProfileSelector",DropDownStyle=ComboBoxStyle.DropDownList};
         readonly NikaSSettingsChoice autoSelector=new NikaSSettingsChoice{Name="AutoStartProfile",DropDownStyle=ComboBoxStyle.DropDownList};
         readonly NikaSSettingsChoice launchSelector=new NikaSSettingsChoice{Name="LaunchProfile",DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly NikaSSettingsChoice appearance=new NikaSSettingsChoice{Name="Appearance",AccessibleName="Оформление",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
+        readonly NikaSSettingsChoice colorMode=new NikaSSettingsChoice{Name="ColorMode",AccessibleName="Цветовой режим",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
+        readonly string[] appearanceValues={"OfficeTools","Classic"}, colorModeValues={"System","Light","Dark"};
+        bool appearancePosted;
         readonly NikaSSettingsCheckBox animateWindows=new NikaSSettingsCheckBox{Name="AnimateWindows",Text="Плавное появление окон",AutoSize=true,Styled=true};
         readonly NumericUpDown animationDuration=new NumericUpDown{Name="AnimationDuration",AccessibleName="Длительность анимации, мс",Minimum=Catalog.MinAnimationDurationMs,Maximum=Catalog.MaxAnimationDurationMs,Increment=50,Width=100};
         readonly NikaSSettingsCheckBox closeTools=new NikaSSettingsCheckBox{Name="CloseToolsOnExit",Text="При выходе закрывать запущенные Launcher приложения Office Tools",AutoSize=true,Styled=true};
@@ -57,7 +61,7 @@ namespace OfficeTools {
         internal bool Startup{get{return startup.Checked;}}
         internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null,int initialTab=1){
             draft=original.Copy();
-            Text="Настройки";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
+            Text="Настройки загрузчика";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
             // The scroll viewport owns all content. Only the application list grows; footer is outside it.
             // At small monitor heights the entire body can scroll, never clip the last combo box.
@@ -110,15 +114,37 @@ namespace OfficeTools {
             var components=new TabPage("Компоненты и Runtime"){BackColor=Color.White};
             tabs.TabPages.AddRange(new[]{general,profiles,outlook,components});
             profiles.Controls.Add(viewport);
-            InfoPage(general,"Office Tools Launcher", "Приложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count);
-            var generalPanel=(TableLayoutPanel)general.Controls[0];animateWindows.Checked=draft.AnimateWindows;generalPanel.Controls.Add(animateWindows,0,2);animationDuration.Value=draft.AnimationDurationMs;animationDuration.Enabled=draft.AnimateWindows;
+            var generalPanel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
+            generalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));general.AutoScroll=true;general.Controls.Add(generalPanel);
+            Row(generalPanel,Heading("Внешний вид"));
+            var appearanceRows=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=2,Margin=new Padding(8,0,0,12)};
+            appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));appearanceRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            appearance.Items.AddRange(new[] {"Office Tools","Классическое"});colorMode.Items.AddRange(new[]{"Системная","Светлая","Тёмная"});
+            appearance.SelectedIndex=Math.Max(0,Array.IndexOf(appearanceValues,draft.Appearance));colorMode.SelectedIndex=Math.Max(0,Array.IndexOf(colorModeValues,draft.ColorMode));
+            appearanceRows.Controls.Add(new Label{Text="Оформление",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,3,14,3)},0,0);
+            appearanceRows.Controls.Add(appearance,1,0);
+            appearanceRows.Controls.Add(new Label{Text="Цветовой режим",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,3,14,3)},0,1);
+            appearanceRows.Controls.Add(colorMode,1,1);
+            Row(generalPanel,appearanceRows);
+            void UpdateAppearanceDraft(){
+                if(appearance.SelectedIndex<0||colorMode.SelectedIndex<0)return;
+                draft.Appearance=appearanceValues[appearance.SelectedIndex];draft.ColorMode=colorModeValues[colorMode.SelectedIndex];
+                if(!IsHandleCreated||!Visible){SetAppearance(draft.Appearance,draft.ColorMode);return;}
+                if(appearancePosted)return;appearancePosted=true;
+                BeginInvoke((Action)(()=>{appearancePosted=false;if(!IsDisposed&&!Disposing&&!appearance.DroppedDown&&!colorMode.DroppedDown)SetAppearance(draft.Appearance,draft.ColorMode);}));
+            }
+            appearance.SelectedIndexChanged+=(s,e)=>UpdateAppearanceDraft();colorMode.SelectedIndexChanged+=(s,e)=>UpdateAppearanceDraft();
+            appearance.DropDownClosed+=(s,e)=>UpdateAppearanceDraft();colorMode.DropDownClosed+=(s,e)=>UpdateAppearanceDraft();
+            Row(generalPanel,Heading("Поведение"));
+            animateWindows.Checked=draft.AnimateWindows;Row(generalPanel,animateWindows);animationDuration.Value=draft.AnimationDurationMs;animationDuration.Enabled=draft.AnimateWindows;
             var durationRow=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(8,3,0,10)};
             durationRow.Controls.Add(new Label{Text="Длительность, мс",AutoSize=true,Margin=new Padding(0,5,12,0)});
-            durationRow.Controls.Add(animationDuration);generalPanel.Controls.Add(durationRow,0,3);
+            durationRow.Controls.Add(animationDuration);Row(generalPanel,durationRow);
             animateWindows.CheckedChanged+=(s,e)=>{draft.AnimateWindows=animateWindows.Checked;animationDuration.Enabled=animateWindows.Checked;};
             animationDuration.ValueChanged+=(s,e)=>draft.AnimationDurationMs=(int)animationDuration.Value;
-            closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);generalPanel.Controls.Add(closeTools,0,4);
-            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Требуются совместимые версии Agenda и Mail Ticker. Если приложение не подтвердит завершение, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,0)};generalPanel.Controls.Add(closeHint,0,5);
+            closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);Row(generalPanel,closeTools);
+            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Требуются совместимые версии Agenda и Mail Ticker. Если приложение не подтвердит завершение, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,10)};Row(generalPanel,closeHint);
+            Row(generalPanel,new Label{Name="GeneralInfo",Text="Приложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count,AutoSize=true});
             general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);animateWindows.MaximumSize=new Size(width,0);closeTools.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
             closeTools.CheckedChanged+=(s,e)=>draft.CloseToolsOnExit=closeTools.Checked;
             Label outlookInfo=InfoPage(outlook,"Классический Outlook","Наличие Outlook: ожидает проверки.");
@@ -178,13 +204,13 @@ namespace OfficeTools {
             var reset=new NikaSSettingsButton{Name="ResetSettings",Text="Сбросить…",AutoSize=true};
             var resetMenu=new ContextMenuStrip{Font=Font};
             void RestoreSection(int section){
-                if(section==0){animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
+                if(section==0){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
                 else if(section==1){startup.Checked=false;draft.AutoStartProfileId=null;draft.LaunchProfileId=null;RebuildAuto();}
                 else if(section==2){manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
             }
             var resetTab=resetMenu.Items.Add("Эту вкладку",null,(s,e)=>RestoreSection(tabs.SelectedIndex));
             resetMenu.Items.Add("Все настройки…",null,(s,e)=>{
-                if(MessageBox.Show(this,"Вернуть настройки запуска, анимации и Outlook к исходным значениям? Каталог, профили и состав профилей сохранятся. Изменения вступят в силу только после сохранения.","Сброс настроек",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+                if(MessageBox.Show(this,"Вернуть настройки оформления, запуска, анимации и Outlook к исходным значениям? Каталог, профили и состав профилей сохранятся. Изменения вступят в силу только после сохранения.","Сброс настроек",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
                 for(int i=0;i<3;i++)RestoreSection(i);
             });
             resetMenu.Opening+=(s,e)=>resetTab.Enabled=tabs.SelectedIndex<3;
@@ -220,7 +246,7 @@ namespace OfficeTools {
                 Store.ValidateCatalog(draft);apply?.Invoke(draft,startup.Checked);DialogResult=DialogResult.OK;Close();
             }catch(Exception ex){MessageBox.Show(this,ex.Message,"Проверка профилей",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
             RebuildProfiles(draft.AutoStartProfileId??draft.Profiles.FirstOrDefault()?.Id);
-            InitializeNikaSChrome();ApplyNikaSChrome(!SystemInformation.HighContrast,false,NikaSColors.Border);
+            InitializeNikaSChrome();SetAppearance(draft.Appearance,draft.ColorMode);
             if(remember)RememberPlacement("profiles-window.txt");
         }
         internal void SelectSection(int index){tabs.SelectedIndex=Math.Max(0,Math.Min(3,index));}
