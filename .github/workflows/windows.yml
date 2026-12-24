@@ -21,16 +21,16 @@ jobs:
       - name: Checkout immutable verified bundle inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 414aeaf5fc85f990505255d7c89cd371d6adf25b
+          ref: 72c98269f1d1c99da9b97cc191936a9ff8bd59df
           path: ci-inputs
           persist-credentials: false
       - name: Mandatory full Office Tools compatibility gate
         shell: powershell
-        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.1-beta034_win-x64_portable.zip
+        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.1-beta035_win-x64_portable.zip
       - name: Upload verified complete Office Tools testing bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.1-beta034_win-x64_test.zip
+          path: build/OfficeTools_0.1.1-beta035_win-x64_test.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -38,7 +38,7 @@ jobs:
       - name: Upload verified Launcher archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.1-beta034_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.1-beta035_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -46,7 +46,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta034-ui.png
+          path: build/Launcher-0.1.1-beta035-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -54,7 +54,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta034-profile.png
+          path: build/Launcher-0.1.1-beta035-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -62,7 +62,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta034-profile-small.png
+          path: build/Launcher-0.1.1-beta035-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -70,7 +70,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta034-entry.png
+          path: build/Launcher-0.1.1-beta035-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -78,7 +78,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta034-tray.png
+          path: build/Launcher-0.1.1-beta035-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -86,7 +86,7 @@ jobs:
       - name: Upload rendered general settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-beta034-settings.png
+          path: build/Launcher-0.1.1-beta035-settings.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -94,7 +94,7 @@ jobs:
       - name: Upload rendered extensions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-beta034-extensions.png
+          path: build/Launcher-0.1.1-beta035-extensions.png
           archive: false
           if-no-files-found: error
           retention-days: 7

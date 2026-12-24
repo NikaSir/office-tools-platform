@@ -134,7 +134,7 @@ namespace OfficeTools {
                 Brand.FormStyle(dialog);
                 var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(20)};
                 content.RowStyles.Add(new RowStyle(SizeType.Percent,100));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta034 уже содержит независимую проверенную сумму."},0,0);
+                content.Controls.Add(new Label{Dock=DockStyle.Fill,Text="При необходимости сверки введите закреплённый SHA-256 файла OfficeMailTicker.integrity из отчёта проверенной сборки GitHub Actions Mail Ticker "+ConversationExtension.Version+". Не вычисляйте ожидаемую сумму из проверяемого комплекта. Комплект beta035 уже содержит независимую проверенную сумму."},0,0);
                 var digest=new TextBox{Name="TreeManifestDigest",Dock=DockStyle.Fill,MaxLength=64,Text=treePin??"",AccessibleName="SHA-256 манифеста из CI"};
                 content.Controls.Add(digest,0,1);
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};

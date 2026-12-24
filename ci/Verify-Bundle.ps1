@@ -50,40 +50,86 @@ function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
     $flags=[Reflection.BindingFlags]'Static,NonPublic,Public'
     $read=$settings.GetMethod('ReadFromDirectory',$flags)
     $ribbon=$outlook.Assembly.GetType('OfficeTools.Unified.FileLinks',$true).GetMethod('Ribbon',$flags,$null,[type[]]@([string],$settings),$null)
-    Demand ($null -ne $ribbon) 'Packaged ribbon method missing'
-    $check=$worker.GetMethod('UnifiedPreference',$flags)
+    $check=$worker.GetMethod('StandardPreference',$flags)
+    $registered=$worker.GetMethod('RegisteredOptIn',$flags)
+    $allowed=$outlook.GetMethod('TreeEnabled',$flags,$null,[type[]]@([Microsoft.Win32.RegistryKey],[bool]),$null)
     $tree=$settings.GetField('Tree',[Reflection.BindingFlags]'Instance,NonPublic,Public')
-    Demand ($null -ne $read -and $null -ne $check -and $null -ne $tree) 'Preference migration methods missing'
+    Demand ($null -ne $read -and $null -ne $check -and $null -ne $registered -and $null -ne $tree -and $null -ne $ribbon -and $null -ne $allowed) 'Preference or registration methods missing'
     New-Item $scratch -ItemType Directory -Force | Out-Null
     $on="version=1`noutlook1c=1`noutlookFiles=1`nword1c=1`nwordFiles=1`ntree=1`nagenda=1`ntheme=system`n"
-    foreach($case in @(
-        @{Legacy=$null;Current=$null;Flag=$true;Expected=$true},
-        @{Legacy=$null;Current=$null;Flag=$false;Expected=$false},
-        @{Legacy=$on.Replace('tree=1','tree=0');Current=$null;Flag=$true;Expected=$false},
-        @{Legacy=$on;Current=$on;Flag=$false;Expected=$true},
-        @{Legacy=$on;Current=$on.Replace('tree=1','tree=0');Flag=$true;Expected=$false}
-    )){
-        foreach($file in @('settings.v1.txt','settings.v2.txt')){ $path=Join-Path $scratch $file;if(Test-Path $path){Remove-Item -LiteralPath $path} }
-        if($null -ne $case.Legacy){[IO.File]::WriteAllText((Join-Path $scratch 'settings.v1.txt'),[string]$case.Legacy)}
-        if($null -ne $case.Current){[IO.File]::WriteAllText((Join-Path $scratch 'settings.v2.txt'),[string]$case.Current)}
-        $args2=New-Object 'System.Object[]' 2
-        $args2[0]=[string]$scratch.PSObject.BaseObject;$args2[1]=[bool]$case.Flag
-        $initial=$read.Invoke($null,$args2)
-        $addinValue=[bool]$tree.GetValue($initial.PSObject.BaseObject)
-        $workerValue=[bool]$check.Invoke($null,$args2)
-        Demand ($addinValue -eq $case.Expected -and $workerValue -eq $case.Expected) 'Add-in/Ticker preference mismatch'
-        foreach($hostName in @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Read','Microsoft.Outlook.Mail.Compose','Microsoft.Word.Document')){
-            $ribbonArgs=New-Object 'System.Object[]' 2
-            $ribbonArgs[0]=[string]$hostName
-            $ribbonArgs[1]=$initial.PSObject.BaseObject
-            $xml=[xml]$ribbon.Invoke($null,$ribbonArgs)
-            $button=@($xml.SelectNodes("//*[local-name()='button' and @id='OfficeToolsTree' and @onAction='ShowConversation']"))
-            $expected=if($hostName -eq 'Microsoft.Outlook.Explorer' -or $hostName -eq 'Microsoft.Outlook.Mail.Read'){1}else{0}
-            Demand ($button.Count -eq $expected) "Packaged tree button visibility mismatch: $hostName, tree=$addinValue"
-        }
+    $keyPath='Software\OfficeTools\BundlePreferenceTest-'+[Guid]::NewGuid().ToString('N')
+    $root=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($keyPath)
+    try{
+        $reg=$root.CreateSubKey('Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook')
+        try{
+            $reg.SetValue('OfficeToolsAddinOwner','{6C1AE129-55C6-46DA-95D2-41DC4AED5360}')
+            $reg.SetValue('LoadBehavior',3)
+            $reg.SetValue('TreePreferenceSchema',2)
+            $reg.SetValue('PackageVersion',[string]$lock.components[2].version)
+            $registryArgs=New-Object 'System.Object[]' 2
+            $registryArgs[0]=$root.PSObject.BaseObject
+            $registryArgs[1]=[string]$scratch.PSObject.BaseObject
+            foreach($case in @(
+                @{Legacy=$null;Current=$null;Flag=1;Expected=$true},
+                @{Legacy=$null;Current=$null;Flag=0;Expected=$true},
+                @{Legacy=$on.Replace('tree=1','tree=0');Current=$null;Flag=0;Expected=$true},
+                @{Legacy=$on;Current=$on;Flag=0;Expected=$true},
+                @{Legacy=$on;Current=$on.Replace('tree=1','tree=0');Flag=1;Expected=$false}
+            )){
+                foreach($file in @('settings.v1.txt','settings.v2.txt')){ $path=Join-Path $scratch $file;if(Test-Path $path){Remove-Item -LiteralPath $path} }
+                if($null -ne $case.Legacy){[IO.File]::WriteAllText((Join-Path $scratch 'settings.v1.txt'),[string]$case.Legacy)}
+                if($null -ne $case.Current){[IO.File]::WriteAllText((Join-Path $scratch 'settings.v2.txt'),[string]$case.Current)}
+                $reg.SetValue('TreeExperimentEnabled',[int]$case.Flag)
+                $args1=New-Object 'System.Object[]' 1
+                $args1[0]=[string]$scratch.PSObject.BaseObject
+                $initial=$read.Invoke($null,$args1)
+                $addinValue=[bool]$tree.GetValue($initial.PSObject.BaseObject)
+                $workerValue=[bool]$check.Invoke($null,$args1)
+                $launchAllowed=[bool]$registered.Invoke($null,$registryArgs)
+                $addinArgs=New-Object 'System.Object[]' 2
+                $addinArgs[0]=$root.PSObject.BaseObject;$addinArgs[1]=$addinValue
+                $addinAllowed=[bool]$allowed.Invoke($null,$addinArgs)
+                Demand ($addinValue -eq $case.Expected -and $workerValue -eq $case.Expected -and $launchAllowed -eq $case.Expected -and $addinAllowed -eq $case.Expected) 'Add-in/Ticker standard preference or actual registration authorization mismatch'
+                foreach($hostName in @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Read','Microsoft.Outlook.Mail.Compose','Microsoft.Word.Document')){
+                    $ribbonArgs=New-Object 'System.Object[]' 2
+                    $ribbonArgs[0]=[string]$hostName
+                    $ribbonArgs[1]=$initial.PSObject.BaseObject
+                    $xml=[xml]$ribbon.Invoke($null,$ribbonArgs)
+                    $button=@($xml.SelectNodes("//*[local-name()='button' and @id='OfficeToolsTree' and @onAction='ShowConversation']"))
+                    $expected=if($hostName -eq 'Microsoft.Outlook.Explorer' -or $hostName -eq 'Microsoft.Outlook.Mail.Read'){1}else{0}
+                    Demand ($button.Count -eq $expected) "Packaged tree button visibility mismatch: $hostName, tree=$addinValue"
+                }
+            }
+            # Reproduce exact beta034 failure: v2 enabled, experimental flag 0,
+            # installed Add-in beta002. This would fail with Ticker beta013.
+            [IO.File]::WriteAllText((Join-Path $scratch 'settings.v2.txt'),$on)
+            $reg.DeleteValue('TreePreferenceSchema')
+            $reg.SetValue('PackageVersion','1.1.0-beta002')
+            $reg.SetValue('TreeExperimentEnabled',0)
+            Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Regression: beta002 worker denied despite enabled v2 settings'
+            $reg.SetValue('PackageVersion','1.1.0-beta003')
+            Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Missing standard capability must not fall through to legacy flag'
+            $reg.SetValue('TreePreferenceSchema',2)
+            $reg.SetValue('PackageVersion','1.1.0-beta004')
+            Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Known preference capability must survive package version changes'
+            $old=$root.CreateSubKey('Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin')
+            try{
+                $old.SetValue('LoadBehavior',0)
+                Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Conflicting legacy registration accepted'
+            }finally{$old.Dispose()}
+            $root.DeleteSubKeyTree('Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin')
+            $reg.SetValue('LoadBehavior',0)
+            Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Disabled registration accepted'
+            $reg.SetValue('LoadBehavior',3)
+            $reg.SetValue('TreePreferenceSchema',99)
+            Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Unknown preference capability accepted'
+        }finally{$reg.Dispose()}
+    }finally{
+        $root.Dispose()
+        [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($keyPath,$false)
+        Remove-Item -LiteralPath $scratch -Recurse -Force
     }
-    Remove-Item -LiteralPath $scratch -Recurse -Force
-    Write-Host 'Add-in and Ticker agree on fresh install, preserved choice and explicit settings override.'
+    Write-Host 'Add-in and Ticker agree on standard preference, actual isolated registry authorization, beta002 regression and future schema compatibility.'
 }
 function Verify-Binaries([string]$root,[bool]$Negative=$false) {
     $launcher=Join-Path $root 'OfficeLauncher.exe'
@@ -96,7 +142,7 @@ function Verify-Binaries([string]$root,[bool]$Negative=$false) {
     $manager=$assembly.GetType('OfficeTools.OutlookManager',$true)
     $outlook=Read-Module $setup 'Outlook'
     $word=Read-Module $setup 'Word'
-    # Actual compiled runtime methods; no dummy hashes, registration, COM startup or Outlook access.
+    # Actual compiled runtime methods; no dummy hashes, live Office registration, COM startup or Outlook access.
     Call-Static $extensions 'VerifyPackageAt' @($root) | Out-Null
     Call-Static $conversation 'VerifyPackageAt' @($root) | Out-Null
     foreach($module in @($outlook,$word)) {
@@ -181,7 +227,7 @@ $manifest=[ordered]@{
         version=$lock.bundle; launcher_zip_sha256=(Hash $launcherZip)
         ci_url="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     })
-    compatibility_gate='compiled runtime verification of all four components; preference migration agreement and actual packaged ribbon visibility; deliberate corruption rejected; final ZIP readback'
+    compatibility_gate='compiled runtime verification of all four components; preference migration, actual isolated registry authorization, beta002 regression and packaged ribbon visibility; deliberate corruption rejected; final ZIP readback'
 }
 $manifest | ConvertTo-Json -Depth 10 | Set-Content "$stage/BUILD-MANIFEST.json" -Encoding UTF8
 $rows=Get-ChildItem $stage -File -Recurse | Sort-Object FullName | ForEach-Object {
