@@ -107,10 +107,10 @@ function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
             $reg.SetValue('PackageVersion','1.1.0-beta002')
             $reg.SetValue('TreeExperimentEnabled',0)
             Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Regression: beta002 worker denied despite enabled v2 settings'
-            $reg.SetValue('PackageVersion','1.1.0-beta005')
+            $reg.SetValue('PackageVersion','1.1.0-beta006')
             Demand (![bool]$registered.Invoke($null,$registryArgs)) 'Missing standard capability must not fall through to legacy flag'
             $reg.SetValue('TreePreferenceSchema',2)
-            $reg.SetValue('PackageVersion','1.1.0-beta005')
+            $reg.SetValue('PackageVersion','1.1.0-beta006')
             Demand ([bool]$registered.Invoke($null,$registryArgs)) 'Known preference capability must survive package version changes'
             $old=$root.CreateSubKey('Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin')
             try{

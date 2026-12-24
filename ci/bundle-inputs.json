@@ -1,7 +1,7 @@
 {
-  "bundle": "0.1.1-beta038",
+  "bundle": "0.1.1-beta039",
   "date": "2026-12-24",
-  "setup_sha": "e18aae17a9b22b1a45e78521474013200d65eb25427f46bf491e8c619ce6dda3",
+  "setup_sha": "8e470bfafc8a33965ef76c9efa8a1daddcb2ee8be2ace0603e9bc6fff367feda",
   "components": [
     {
       "repo": "office-agenda",
@@ -34,18 +34,18 @@
     {
       "repo": "office-link",
       "pr": 11,
-      "head": "e59098747b5e3f022eef56cc84cfe02d9af94f29",
-      "run": 51620432567,
-      "artifact": 17781824426,
-      "sha": "50088bec689c2c4251099abc7099b2193f33d5de3563b9b41ea15a2bc9aa043e",
+      "head": "fff604ef6f3123f51ee91e0151da33ed7d07006a",
+      "run": 51623352676,
+      "artifact": 17782544154,
+      "sha": "e75717d486e9da23775af2876b6c473a83ad6e1328c84498e008a838bc251b20",
       "file": "addin.zip",
-      "version": "1.1.0-beta005",
+      "version": "1.1.0-beta006",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-link/pull/11",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51620432567",
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51623352676",
       "branch": "feature/office-tools-addin-v1"
     }
   ],
   "agenda_exe_sha": "26ba27a2bfccdc47631399d8df5d8183597bfae5251904786044070a0aa5fa16",
-  "input_commit": "e08b21b1a307c52822a1076c5fb83157198fbb05"
+  "input_commit": "5fa715fe5c8f1db72548000d743311eacb38a3ef"
 }
