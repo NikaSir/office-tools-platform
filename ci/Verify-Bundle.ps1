@@ -49,6 +49,8 @@ function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
     $worker=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $ticker 'OfficeMailTicker.exe'))).GetType('OutlookMailTicker.ExperimentalConversation',$true)
     $flags=[Reflection.BindingFlags]'Static,NonPublic,Public'
     $read=$settings.GetMethod('ReadFromDirectory',$flags)
+    $ribbon=$outlook.Assembly.GetType('OfficeTools.Unified.FileLinks',$true).GetMethod('Ribbon',$flags,$null,[type[]]@([string],$settings),$null)
+    Demand ($null -ne $ribbon) 'Packaged ribbon method missing'
     $check=$worker.GetMethod('UnifiedPreference',$flags)
     $tree=$settings.GetField('Tree',[Reflection.BindingFlags]'Instance,NonPublic,Public')
     Demand ($null -ne $read -and $null -ne $check -and $null -ne $tree) 'Preference migration methods missing'
@@ -70,6 +72,15 @@ function Verify-TreePreference($outlook,[string]$ticker,[string]$scratch) {
         $addinValue=[bool]$tree.GetValue($initial.PSObject.BaseObject)
         $workerValue=[bool]$check.Invoke($null,$args2)
         Demand ($addinValue -eq $case.Expected -and $workerValue -eq $case.Expected) 'Add-in/Ticker preference mismatch'
+        foreach($hostName in @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Read','Microsoft.Outlook.Mail.Compose','Microsoft.Word.Document')){
+            $ribbonArgs=New-Object 'System.Object[]' 2
+            $ribbonArgs[0]=[string]$hostName
+            $ribbonArgs[1]=$initial.PSObject.BaseObject
+            $xml=[xml]$ribbon.Invoke($null,$ribbonArgs)
+            $button=@($xml.SelectNodes("//*[local-name()='button' and @id='OfficeToolsTree' and @onAction='ShowConversation']"))
+            $expected=if($hostName -eq 'Microsoft.Outlook.Explorer' -or $hostName -eq 'Microsoft.Outlook.Mail.Read'){1}else{0}
+            Demand ($button.Count -eq $expected) "Packaged tree button visibility mismatch: $hostName, tree=$addinValue"
+        }
     }
     Remove-Item -LiteralPath $scratch -Recurse -Force
     Write-Host 'Add-in and Ticker agree on fresh install, preserved choice and explicit settings override.'
@@ -170,7 +181,7 @@ $manifest=[ordered]@{
         version=$lock.bundle; launcher_zip_sha256=(Hash $launcherZip)
         ci_url="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     })
-    compatibility_gate='compiled runtime verification of all four components; preference migration agreement; deliberate corruption rejected; final ZIP readback'
+    compatibility_gate='compiled runtime verification of all four components; preference migration agreement and actual packaged ribbon visibility; deliberate corruption rejected; final ZIP readback'
 }
 $manifest | ConvertTo-Json -Depth 10 | Set-Content "$stage/BUILD-MANIFEST.json" -Encoding UTF8
 $rows=Get-ChildItem $stage -File -Recurse | Sort-Object FullName | ForEach-Object {

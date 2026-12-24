@@ -1,20 +1,20 @@
 {
-  "bundle": "0.1.1-beta033",
-  "date": "2026-12-23",
-  "setup_sha": "8e7ed2f4a93d984ddfb537e665c58f6c27f4ecabba335dacdb807bef00267d7a",
+  "bundle": "0.1.1-beta034",
+  "date": "2026-12-24",
+  "setup_sha": "70dddc86f8cc936e2a8d3409aa07a0e3246f265dd83771a9901533a4702786c5",
   "components": [
     {
       "repo": "office-agenda",
       "pr": 3,
-      "head": "eae148a94ffda234f3ed85013b9a9f7696b42c4c",
-      "run": 51345743130,
-      "artifact": 17667963748,
-      "sha": "d6a32a7eee9a649f28aad77c282fec7720186eca2c8796946ae2d4cb0e423c93",
+      "head": "0c09425993cd981d8535db86fcca8d1d554e468b",
+      "run": 51511810153,
+      "artifact": 17738311584,
+      "sha": "8dc3fc53e6043234369e148d03a24d8502ed3dccb0b29c4f9678870e973b6b35",
       "file": "agenda.zip",
-      "version": "0.1.1-beta011",
+      "version": "0.1.1-beta012",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-agenda/pull/3",
-      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51345743130",
+      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51511810153",
       "branch": "feature/launcher-lifecycle-v1"
     },
     {
@@ -34,18 +34,18 @@
     {
       "repo": "office-link",
       "pr": 11,
-      "head": "e17113bb152852e9c11653fe820cd72c66e18695",
-      "run": 51363222015,
-      "artifact": 17673734723,
-      "sha": "b6ba1e2097e1a3da3c45ef172472aa59b1f6bb441252e61417ccf5c6e5efb2db",
+      "head": "bd8620ca08cb769fd1763414d0a81ed8ef150fcb",
+      "run": 51518126888,
+      "artifact": 17740229423,
+      "sha": "913aa9a1c8955e3e0c0aa204f6219619305d0116c759182933df1741bcc599b1",
       "file": "addin.zip",
-      "version": "1.1.0-beta001",
+      "version": "1.1.0-beta002",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-link/pull/11",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51363222015",
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51518126888",
       "branch": "feature/office-tools-addin-v1"
     }
   ],
-  "agenda_exe_sha": "65e2997060f6ffd0e34f4d74c9a392ffe5059e55bde52ed2060b29c07f6053d3",
-  "input_commit": "10bf4ef7784a13cbcf7668eae6a20c83a0bf2c0c"
+  "agenda_exe_sha": "7caa88cc2b3e4539fe1b55fbb7b3544f2791a0b9d6b2d7d58a7edd18bc89c8af",
+  "input_commit": "414aeaf5fc85f990505255d7c89cd371d6adf25b"
 }
