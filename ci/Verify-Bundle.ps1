@@ -226,7 +226,7 @@ $manifest=[ordered]@{
     bundle=$lock.bundle
     input_commit=$lock.input_commit
     ui="1.2"
-    runtime=(Get-Content "$repo/runtime/runtime-package.json" -Raw | ConvertFrom-Json)
+    agenda_runtime=[ordered]@{included=$false;framework='Microsoft.WindowsDesktop.App';architecture='x64';minimum='10.0.15';major_minor='10.0'}
     components=@($lock.components)+@([ordered]@{
         repo='office-tools-platform'; pr=$(if($env:GITHUB_EVENT_NAME -eq "pull_request"){$event.number}else{$null}); head=$head; run=$env:GITHUB_RUN_ID
         version=$lock.bundle; launcher_zip_sha256=(Hash $launcherZip)
@@ -256,8 +256,7 @@ Write-Host "Verified complete archive: $output SHA-256 $(Hash $output)"
 # Package only a fresh directory. Never merge into an installed profile.
 $portable=Join-Path $work 'portable'
 $root=Join-Path $portable 'Office Tools'
-$audit=Join-Path $portable 'Для СБ'
-New-Item $root,$audit -ItemType Directory | Out-Null
+New-Item $root -ItemType Directory | Out-Null
 foreach($item in 'Extensions','Sound','OfficeLauncher.exe','OfficeLauncher.exe.config','LICENSE','BUILD-MANIFEST.json'){
     Copy-Item -LiteralPath (Join-Path $readback $item) -Destination $root -Recurse
 }
@@ -279,26 +278,18 @@ foreach($name in 'OfficeTools.Addin.Word.dll','OfficeTools.Addin.Outlook.dll','O
     $target=[IO.File]::Open((Join-Path $ext $name),'CreateNew')
     try{$stream.CopyTo($target)}finally{$target.Dispose();$stream.Dispose()}
 }
-Copy-Item "$repo/runtime/runtime-package.json","$repo/contracts/OFFICE_TOOLS_UI_v1.2.md","$repo/ci/bundle-inputs.json" $audit
 Copy-Item "$repo/ci/README_PORTABLE_RU.txt" $root
 Copy-Item "$repo/ci/README_PORTABLE_RU.txt" "$portable/README_РУС.txt"
-$rt=& "$repo/runtime/Deploy-Runtime.ps1" -Root $root -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip" -Download
-Demand (Test-Path "$rt/dotnet.exe") 'Runtime missing'
 function Write-Sums($dir){
     Get-ChildItem $dir -File -Recurse | Sort-Object FullName | ForEach-Object {
         $rel=$_.FullName.Substring($dir.Length+1).Replace('\','/')
         "$(Hash $_.FullName)  $rel"
     } | Set-Content "$dir/SHA256SUMS.txt" -Encoding UTF8
 }
-$sources=Join-Path $audit 'Исходный код'
-New-Item $sources -ItemType Directory | Out-Null
 foreach($component in $manifest.components){
     $name=$component.repo
     $source=if($name -eq 'office-tools-platform'){$repo}else{"$repo/review/$name"}
-    $revision=git -C $source rev-parse HEAD
-    Demand ($revision -eq $component.head) "Unexpected source revision $name"
-    git -C $source archive --format=zip "--output=$sources/$name.zip" $revision -- . ':(exclude,icase)*.exe' ':(exclude,icase)*.msi' ':(exclude,icase)*.dll'
-    Demand ($LASTEXITCODE -eq 0) "Source archive failed $name"
+    Demand ((git -C $source rev-parse HEAD) -eq $component.head) "Unexpected source revision $name"
 }
 Write-Sums $root
 Write-Sums $portable
@@ -325,8 +316,12 @@ foreach($line in (Get-Content "$actual/Sound/SHA256SUMS.txt")){
     Demand ((Hash (Join-Path "$actual/Sound" $pair[1])) -eq $pair[0]) "Preset changed $line"
 }
 Verify-Binaries $actual
-$again=& "$repo/runtime/Deploy-Runtime.ps1" -Root $actual -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip"
-Demand (Test-Path "$again/dotnet.exe") 'Readback runtime missing'
+Demand (!(Test-Path "$actual/Runtime") -and !(Test-Path "$final/Для СБ")) 'Portable contains extra directories'
+$excluded=@(Get-ChildItem $final -File -Recurse | Where-Object {
+    $_.Extension -in '.zip','.cs','.csproj','.sln','.msi' -or
+    $_.Name -in 'dotnet.exe','coreclr.dll','hostfxr.dll','System.Windows.Forms.dll'
+})
+Demand ($excluded.Count -eq 0) 'Portable contains runtime or source files'
 Write-Host "Verified Portable SHA-256 $(Hash $output)"
 
 # Exercise the exact extracted Launcher in a clean hosted runner's Documents folder.
@@ -357,4 +352,30 @@ try {
     Write-Host "Portable launch and reveal: $($process.MainWindowTitle)"
 } finally {
     if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+}
+
+
+# Run the exact compact Agenda extracted from the Portable with a runtime staged
+# outside both the package and the simulated user installation.
+$external=Join-Path $work 'ci-dependencies'
+$runtime=& "$repo/runtime/Deploy-Runtime.ps1" -Root $external -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip" -Download
+Demand (Test-Path "$runtime/dotnet.exe") 'CI runtime unavailable'
+$token=[Guid]::NewGuid().ToString('N')
+$prefix='Local\OfficeTools.Lifecycle.v1.'+$token
+$ready=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Ready')
+$stop=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Stop')
+$launch=[Diagnostics.ProcessStartInfo]::new((Join-Path $homePath 'Apps/Office Agenda/OfficeAgenda.exe'))
+$launch.UseShellExecute=$false
+$launch.EnvironmentVariables['OFFICE_TOOLS_LIFECYCLE_TOKEN']=$token
+$launch.EnvironmentVariables['DOTNET_ROOT']=$runtime
+$launch.EnvironmentVariables['DOTNET_ROOT_X64']=$runtime
+$process=[Diagnostics.Process]::Start($launch)
+try {
+    Demand ($ready.WaitOne(25000) -and !$process.HasExited) 'Portable Agenda did not start'
+    $stop.Set() | Out-Null
+    Demand ($process.WaitForExit(15000) -and $process.ExitCode -eq 0) 'Portable Agenda did not stop cleanly'
+    Write-Host 'Portable Agenda started and stopped with separately staged CI runtime'
+} finally {
+    if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+    $process.Dispose();$ready.Dispose();$stop.Dispose()
 }

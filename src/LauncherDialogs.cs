@@ -234,7 +234,7 @@ namespace OfficeTools {
                 string status;
                 try{status=remember?await Task.Run(()=>{var rt=RuntimeLocator.Current();return rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption+"\n"+rt.Root;}):"Демонстрационный режим";}
                 catch(Exception){status="Не удалось проверить Desktop Runtime";}
-                if(!IsDisposed&&!Disposing)runtimeInfo.Text="Launcher использует .NET Framework 4.8.\n\n"+status+"\n\nПолный Portable включает локальную среду выполнения.";
+                if(!IsDisposed&&!Disposing)runtimeInfo.Text="Launcher использует .NET Framework 4.8.\n\n"+status+"\n\nДля компактной Agenda требуется отдельно доступная .NET Desktop Runtime 10 x64.";
             }
             tabs.SelectedIndex=Math.Max(0,Math.Min(tabs.TabCount-1,initialTab));
             tabs.SelectedIndexChanged+=async(s,e)=>{
