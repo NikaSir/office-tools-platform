@@ -1,7 +1,7 @@
 {
-  "bundle": "0.1.2-beta008",
+  "bundle": "0.1.2-beta009",
   "date": "2026-12-25",
-  "setup_sha": "98283df8cafc1e8d6fd2664e3803c3dc72713376110462d09426e8d880c0e35f",
+  "setup_sha": "616ab645ca8b1ead5f55c53c4c5286607e293247a5183e33ffb1aa811559de17",
   "components": [
     {
       "repo": "office-agenda",
@@ -20,32 +20,32 @@
     {
       "repo": "office-mail-ticker",
       "pr": 37,
-      "head": "f7bbbe44e9e23de42120560206a3bb2cc12e2e6e",
-      "run": 51777564526,
-      "artifact": 17845343661,
-      "sha": "20a7b9235e7c7347b542f6b823875757f488a8fede1495241558c888bea454de",
+      "head": "4f24a7d737cfd663860b08d3431f9fc3bd539e36",
+      "run": 51781360737,
+      "artifact": 17846593188,
+      "sha": "26b6c0385f01b83eff140e6f58e6eede9cc3f1b9d3cb244ab6794d102da645d0",
       "file": "ticker.zip",
-      "version": "0.4.57-beta005",
+      "version": "0.4.57-beta006",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-mail-ticker/pull/37",
-      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51777564526",
+      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51781360737",
       "branch": "codex/ticker-0.4.57-beta001"
     },
     {
       "repo": "office-link",
       "pr": 13,
-      "head": "eaec6e7387f5841e33019b3b5ecd5fee1d12c31f",
-      "run": 51778876026,
-      "artifact": 17845724273,
-      "sha": "c5c69bd1683d935581fa3267a133c7176cec27fb6e6db694d7e542678eb47792",
+      "head": "26507562faefb419ecc9e268768bc4599fd4e20f",
+      "run": 51781629151,
+      "artifact": 17847031155,
+      "sha": "3269bcfff427ccb2038be71334428af001f3342cc5857ed95b2a804b9fc20140",
       "file": "addin.zip",
-      "version": "1.1.1-beta009",
+      "version": "1.1.1-beta010",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-link/pull/13",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51778876026",
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51781629151",
       "branch": "codex/addin-1.1.1-beta001"
     }
   ],
   "agenda_exe_sha": "5e7fd0c1b76eadc34a13eee42dba5b87d92d3d5a93c68e510934b6f70b8b2514",
-  "input_commit": "655f524464a9501982e6f1f06ae4475e53a8af85"
+  "input_commit": "0428cf7e9622292e6f66911c0939878a00eb934a"
 }

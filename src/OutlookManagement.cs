@@ -54,7 +54,7 @@ namespace OfficeTools {
                 Thread.Sleep(Math.Min(100,Math.Max(1,milliseconds-(int)clock.ElapsedMilliseconds)));
             }while(true);
         }
-        internal const string TickerCandidateVersion="0.4.57-beta005";
+        internal const string TickerCandidateVersion="0.4.57-beta006";
         internal static bool CompatibleTickerVersion(string value){
             return String.Equals(value,TickerCandidateVersion,StringComparison.Ordinal);
         }

@@ -23,7 +23,7 @@ namespace OfficeTools {
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
         internal const string Version=OutlookManager.TickerCandidateVersion;
-        internal const string ApprovedManifest="6f7b5d72065be85021de32810e4836c94363577d866854f452cfd2db172350f6";
+        internal const string ApprovedManifest="ad6d2c29cfb632ec4b567bd7acf610998f28dd5cb4de842badd0ec78990f640c";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={
@@ -86,7 +86,7 @@ namespace OfficeTools {
                     if(failure!=null)throw new IOException(failure+" Запуск запрещён.");
                     var exe=AssemblyName.GetAssemblyName(Exe);
                     var dll=AssemblyName.GetAssemblyName(files[1].Name);
-                    if(exe.Name!="OfficeMailTicker"||exe.Version!=new System.Version(0,4,57,5)||
+                    if(exe.Name!="OfficeMailTicker"||exe.Version!=new System.Version(0,4,57,6)||
                        !OutlookManager.CompatibleTickerVersion(FileVersionInfo.GetVersionInfo(Exe).ProductVersion)||
                        dll.Name!="OfficeMailTicker.Addin"||dll.Version!=new System.Version(1,0,11,0))
                         throw new IOException("Нужен точный комплект Mail Ticker "+Version+" и надстройка 1.0.11.0.");
