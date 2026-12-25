@@ -22,37 +22,37 @@ jobs:
       - name: Checkout immutable verified bundle inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 870d2a487997382ca955c7ee72c434be838aca3b
+          ref: 664e40ec1282eab23f2cb515caf2228e6ace1ab6
           path: ci-inputs
           persist-credentials: false
       - name: Review sources office-agenda
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NikaSir/office-agenda
-          ref: 2cd1be22a3e04805345c8b5fec379c84d95088c8
+          ref: 22e0017c50f55910f3b02535bfa2e0c681709a9a
           path: review/office-agenda
           persist-credentials: false
       - name: Review sources office-mail-ticker
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NikaSir/office-mail-ticker
-          ref: 16c5dcf24f3f77957fe21dde0b8634a630ee479c
+          ref: 5506dad7e84b24b929756b0efc405791c72225ab
           path: review/office-mail-ticker
           persist-credentials: false
       - name: Review sources office-link
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NikaSir/office-link
-          ref: d8050f54137e58691a3a6900088a31e458194a0c
+          ref: 320003da1e71cb106a3188826105fb3fa1d02cdb
           path: review/office-link
           persist-credentials: false
       - name: Mandatory full Office Tools compatibility gate
         shell: powershell
-        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.2-beta002_win-x64_portable.zip
+        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.2-beta003_win-x64_portable.zip
       - name: Upload verified complete Office Tools testing bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.2-beta002_win-x64.zip
+          path: build/OfficeTools_0.1.2-beta003_win-x64.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -60,7 +60,7 @@ jobs:
       - name: Upload verified Portable after extraction and smoke check
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.2-beta002_win-x64_portable.zip
+          path: build/OfficeTools_0.1.2-beta003_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -68,7 +68,7 @@ jobs:
       - name: Upload verified Launcher archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.2-beta002_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.2-beta003_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -76,7 +76,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta002-ui.png
+          path: build/Launcher-0.1.2-beta003-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -84,7 +84,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta002-profile.png
+          path: build/Launcher-0.1.2-beta003-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -92,7 +92,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta002-profile-small.png
+          path: build/Launcher-0.1.2-beta003-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -100,7 +100,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta002-entry.png
+          path: build/Launcher-0.1.2-beta003-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -108,7 +108,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta002-tray.png
+          path: build/Launcher-0.1.2-beta003-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -116,7 +116,7 @@ jobs:
       - name: Upload rendered general settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.2-beta002-settings.png
+          path: build/Launcher-0.1.2-beta003-settings.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -124,7 +124,7 @@ jobs:
       - name: Upload rendered extensions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.2-beta002-extensions.png
+          path: build/Launcher-0.1.2-beta003-extensions.png
           archive: false
           if-no-files-found: error
           retention-days: 7

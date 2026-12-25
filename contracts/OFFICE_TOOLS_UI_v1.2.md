@@ -18,11 +18,13 @@ Check migration preserving existing sound preferences, DPI, both color and UI mo
 Apply the agreed OFFICE_TOOLS_UI v1.2 to the next trial build; keep all candidate PRs unmerged pending acceptance.
 
 Settings tabs, skipping inapplicable tabs and using one location for each setting:
-- Agenda: Общие, Календарь, Оповещения, Ссылки ВКС, Запуск ВКС.
-- Mail Ticker: Общие, Письма, Исключения (folders and addresses as separate sections), Отображение писем, Оповещения, Outlook (standalone only). When managed by Launcher omit the Outlook tab and preserve standalone preferences. Do not offer the legacy 1C installer in either mode.
+- Agenda: Общие, Календарь, Ссылки ВКС, Запуск ВКС, Оповещения.
+- Mail Ticker: Общие, Письма, Исключения (folders and addresses as separate sections), Отображение писем, Outlook (standalone only), Оповещения. When managed by Launcher omit the Outlook tab and preserve standalone preferences. Do not offer the legacy 1C installer in either mode.
 - Launcher: Общие, Профили и автозапуск, Outlook, Компоненты, Расширения. Components and Extensions must be reachable only from Settings, not duplicated in the tray or main-window menu. Preserve explicit confirmation for installation, update and removal.
 - Office Tools Add-in: Общие, Outlook, Word, Дерево переписки. Native Reply/Reply All/Forward choices belong in Outlook settings.
 
 Use consistent labels, label/field grid, file chooser, Play and Stop, independent application settings, and a common footer with version, Reset, Cancel and Save. Tray menus contain operational commands, with a noninteractive status label where applicable, Segoe UI 10 pt, main action emphasized, and the common lower section Refresh, Settings…, Exit. «Открыть Outlook» is the first actionable menu item wherever that command already exists. Preserve application-specific primary actions and double-click behavior. No new Outlook command in Agenda solely for symmetry.
 
 Deliver full Portable only after successful candidate component and bundle CI. Validate the actual ZIP/digest: four original Sound WAV presets plus README and SHA-256 manifest, existing approved service Add-in installer under Extensions, no general installer, no overwritten user WAVs or settings. Manifest must identify actual candidate component heads/runs, not the previous stable PR. Verify exact assembled ZIP after unpacking, including version and integrity gates. Keep stable 0.1.1 Portable unchanged.
+
+Оповещения — последняя вкладка обоих приложений. Единый редактор с полями «Событие», «Сигнал», «Файл WAV». При смене события сохранять черновики и останавливать предпросмотр.
