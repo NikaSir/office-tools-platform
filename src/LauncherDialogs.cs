@@ -250,6 +250,7 @@ namespace OfficeTools {
                 await Task.WhenAll(first,second);
             };
             var settingsTabFont=new Font("Segoe UI",12f);
+            foreach (TabPage page in tabs.TabPages) page.Font=Font;
             tabs.Font=settingsTabFont;
             tabs.Styled=!SystemInformation.HighContrast;
             var tabStrip=new NikaSSettingsTabStrip(tabs){Name="SettingsTabStrip",Visible=tabs.Styled};
