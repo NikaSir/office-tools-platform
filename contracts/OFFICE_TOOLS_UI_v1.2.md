@@ -19,7 +19,7 @@ Apply the agreed OFFICE_TOOLS_UI v1.2 to the next trial build; keep all candidat
 
 Settings tabs, skipping inapplicable tabs and using one location for each setting:
 - Agenda: Общие, Календарь, Оповещения, Ссылки ВКС, Запуск ВКС.
-- Mail Ticker: Общие, Письма, Исключения (folders and addresses as separate sections), Отображение писем, Оповещения, Outlook.
+- Mail Ticker: Общие, Письма, Исключения (folders and addresses as separate sections), Отображение писем, Оповещения, Outlook (standalone only). When managed by Launcher omit the Outlook tab and preserve standalone preferences. Do not offer the legacy 1C installer in either mode.
 - Launcher: Общие, Профили и автозапуск, Outlook, Компоненты, Расширения. Components and Extensions must be reachable only from Settings, not duplicated in the tray or main-window menu. Preserve explicit confirmation for installation, update and removal.
 - Office Tools Add-in: Общие, Outlook, Word, Дерево переписки. Native Reply/Reply All/Forward choices belong in Outlook settings.
 

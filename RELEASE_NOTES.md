@@ -1,4 +1,4 @@
-> Office Tools 0.1.2-beta001 • UI v1.2. Настройки → Расширения, четыре сигнала Sound и проверка полного Portable в Windows CI. До испытаний не сливать. [Порядок запуска](ci/README_PORTABLE_RU.txt).
+> Office Tools 0.1.2-beta002 • UI v1.2. Настройки → Расширения, четыре сигнала Sound и проверка полного Portable в Windows CI. До испытаний не сливать. [Порядок запуска](ci/README_PORTABLE_RU.txt).
 
 # Office Tools 0.1.1 — стабильная версия (25.12.2026)
 
