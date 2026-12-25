@@ -75,13 +75,13 @@ namespace OfficeTools {
             var footer=Find<Panel>(form,"DialogFooter");
             var version=Find<Label>(form,"DialogVersion");var bar=Find<Panel>(form,"DialogCommandBar");
             Check(form.Font.SizeInPoints==11f&&version.Font.SizeInPoints==9f,"Fonts must match Mail Ticker");
-            Check(version.Text=="Версия "+Brand.Version&&version.Bottom<=bar.Top,"Version must be above command divider");
+            Check(version.Text=="Версия "+Brand.Version&&version.Parent==footer&&version.Top>0&&version.Bottom<=bar.Top&&version.PreferredSize.Width<=version.Width,"Version must fit below divider and above controls");
             Check(footer.ClientRectangle.Contains(bar.Bounds)&&footer.ClientRectangle.Contains(version.Bounds),"Footer is clipped");
             Check(form.Controls.Find("ResetSettings",true).Length==(reset?1:0),"Reset command must exist only in settings");
         }
         static void CheckFlatTabs(Control strip,int selected){
             var buttons=strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ToArray();
-            Check(buttons.Length==4,"Expected four flat tabs");
+            Check(buttons.Length==(strip.Name=="SettingsTabStrip"?6:4),"Wrong tab count");
             Check(buttons.Count(b=>b.Selected)==1&&buttons[selected].Selected,"Flat tab selection incorrect");
             foreach(var b in buttons){
                 Check(b.Visible&&b.Width>0&&b.Height>=30,"Flat tab hidden or too small");
@@ -99,11 +99,9 @@ namespace OfficeTools {
         }
         static void CheckProfileLayout(ProfileDialog profile){
             var viewport=Find<Panel>(profile,"ProfileViewport");var body=Find<TableLayoutPanel>(profile,"ProfileBody");
-            var auto=Find<ComboBox>(profile,"AutoStartProfile");var status=Find<Label>(profile,"StartupStatus");
             var members=Find<CheckedListBox>(profile,"ProfileMembers");var footer=Find<Panel>(profile,"DialogFooter");
-            Rectangle InBody(Control c)=>body.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
-            Check(InBody(auto).Bottom<=body.ClientSize.Height&&InBody(status).Bottom<=body.ClientSize.Height-body.Padding.Bottom+2,"Profile controls clipped by body");
-            Check(InBody(auto).Bottom<=InBody(status).Top&&InBody(members).Bottom<InBody(auto).Top,"Profile controls overlap");
+            var hint=Find<TableLayoutPanel>(profile,"ProfileHint");
+            Check(members.Visible&&members.Bottom<=hint.Top&&hint.Bottom<=body.ClientSize.Height,"Profile list or hint clipped");
             Check(members.Height>=70&&viewport.RectangleToScreen(viewport.ClientRectangle).Bottom<=footer.RectangleToScreen(footer.ClientRectangle).Top,"Profile list or footer overlaps");
             Check(footer.Bottom<=profile.ClientSize.Height,"Footer clipped");
             Check(Screen.FromControl(profile).WorkingArea.Contains(profile.Bounds),"Profile window overlaps taskbar or monitor boundary");
@@ -162,14 +160,14 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-");
-                    Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.2-beta011-");
+                    Check(form.Controls.Find("ExtensionsButton",true).Length==0,"Extensions outside settings");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
                         Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
-                        Check(Brand.Version=="0.1.1","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.2-beta011","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         Check(extensions.Controls.Find("ApproveTreePackage",true).Length==0,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
@@ -229,6 +227,11 @@ namespace OfficeTools {
                         Find<Button>(resetDialog,"ResetSettings").ContextMenuStrip.Items[0].PerformClick();Pump();
                         Check(!animate.Checked&&duration.Value==Catalog.DefaultAnimationDurationMs&&resetDialog.Result.Profiles.Count==catalog.Profiles.Count,"Reset must restore draft without deleting profiles");
                         resetDialog.SelectSection(2);Pump();
+                        Find<CheckBox>(resetDialog,"Startup").Checked=true;
+                        Find<ComboBox>(resetDialog,"LaunchProfile").SelectedIndex=1;
+                        Find<Button>(resetDialog,"ResetSettings").ContextMenuStrip.Items[0].PerformClick();Pump();
+                        Check(!resetDialog.Startup&&resetDialog.Result.AutoStartProfileId==null&&resetDialog.Result.LaunchProfileId==null&&resetDialog.Result.Profiles.Count==catalog.Profiles.Count&&catalog.AutoStartProfileId!=null,"Startup reset changed profiles or original");
+                        resetDialog.SelectSection(3);Pump();
                         var mainWindow=Find<ComboBox>(resetDialog,"MainOutlookWindow");
                         Check(mainWindow.Enabled&&mainWindow.SelectedIndex==1,"Manual window state available without lifecycle management");
                         mainWindow.SelectedIndex=0;Pump();
@@ -246,35 +249,41 @@ namespace OfficeTools {
                         var selector=Find<ComboBox>(profile,"ProfileSelector");var members=Find<CheckedListBox>(profile,"ProfileMembers");var auto=Find<ComboBox>(profile,"AutoStartProfile");
                         Check(selector.Items.Count==2&&auto.SelectedIndex==1&&members.CheckedItems.Count==1,"Profile initial choices");
                         selector.SelectedIndex=1;Pump();Check(members.CheckedItems.Count==2,"Second profile membership");
-                        var startup=Find<CheckBox>(profile,"Startup");Check(!auto.Enabled,"Disabled startup must be explicit");
+                        profile.SelectSection(2);Pump();
+                        var startup=Find<CheckBox>(profile,"Startup");
+                        Check(startup.Visible&&auto.Visible&&!members.Visible&&auto.Bottom<=Find<Label>(profile,"StartupStatus").Top,"Startup page layout");Check(!auto.Enabled,"Disabled startup must be explicit");
                         var launch=Find<ComboBox>(profile,"LaunchProfile");Check(launch.Enabled&&launch.SelectedIndex==0,"Manual launch profile must default to none independently of Windows");launch.SelectedIndex=2;Pump();Check(profile.Result.LaunchProfileId==second.Id,"Manual launch profile not selected");
                         startup.Checked=true;Pump();Check(auto.Enabled,"Enabled startup must allow profile choice");
                         auto.SelectedIndex=2;Pump();Check(profile.Result.AutoStartProfileId==second.Id,"Autostart choice");
+                        Capture(profile,prefix+"startup.png");profile.SelectSection(1);Pump();
+                        Check(members.Visible&&!startup.Visible&&members.CheckedItems.Count==2,"Separate profile page lost selections");
                         var find=Find<TextBox>(profile,"ProfileSearch");find.Text="MSOffice";Pump();Check(members.Items.Count==1&&members.CheckedItems.Count==1,"Search selected membership");
                         find.Text="not found";Pump();Check(members.Items.Count==0&&profile.Result.Profiles[1].EntryIds.Count==2,"Search keeps hidden selections");find.Clear();Pump();
-                        startup.Checked=false;Pump();Check(!auto.Enabled&&profile.Result.AutoStartProfileId==second.Id,"Disabled startup retains choice");startup.Checked=true;Pump();
-                        Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
+                        profile.SelectSection(2);Pump();startup.Checked=false;Pump();Check(!auto.Enabled&&profile.Result.AutoStartProfileId==second.Id,"Disabled startup retains choice");startup.Checked=true;Pump();
+                        profile.SelectSection(1);Pump();Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
                         Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
-                        var tabs=Find<NikaSSettingsPages>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
+                        var tabs=Find<NikaSSettingsPages>(profile,"SettingsTabs");Check(tabs.TabPages.Cast<TabPage>().Select(t=>t.Text).SequenceEqual(new[]{"Общие","Профили","Автозапуск","Outlook","Компоненты","Расширения"}),"Settings sections missing");
                         if(!SystemInformation.HighContrast){
                             var strip=Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip");
                             Check(tabs.DisplayRectangle==tabs.ClientRectangle,"Settings contains a native tab frame");
+                            Check(strip.Font.SizeInPoints == 12f, "Settings tab font must be readable");
                             CheckFlatTabs(strip,1);
                             strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ElementAt(2).PerformClick();Pump();
                             Check(tabs.SelectedIndex==2,"Flat tab click does not switch settings");
                             CheckFlatTabs(strip,2);
                             tabs.SelectedIndex=1;Pump();
                         }
-                        foreach(var page in new[]{0,2,3,1}){tabs.SelectedIndex=page;Pump();}
-                        tabs.SelectedIndex=2;Pump();Check(profile.Controls.Find("ManageOutlook",true).OfType<CheckBox>().Count()==1,"Outlook lifecycle must be configurable in Launcher");var manage=Find<CheckBox>(profile,"ManageOutlook");Check(!manage.Checked,"Outlook management must be explicit");manage.Checked=true;Pump();var startOutlook=Find<CheckBox>(profile,"StartOutlook");Check(startOutlook.Enabled&&!startOutlook.Checked,"Outlook start opt-in");startOutlook.Checked=true;tabs.SelectedIndex=0;Pump();tabs.SelectedIndex=2;Pump();Check(startOutlook.Checked,"Outlook draft not retained");
+                        foreach(var page in new[]{0,2,3,4,5,1}){tabs.SelectedIndex=page;Pump();}
+                        tabs.SelectedIndex=3;Pump();Check(profile.Controls.Find("ManageOutlook",true).OfType<CheckBox>().Count()==1,"Outlook lifecycle must be configurable in Launcher");var manage=Find<CheckBox>(profile,"ManageOutlook");Check(!manage.Checked,"Outlook management must be explicit");manage.Checked=true;Pump();var startOutlook=Find<CheckBox>(profile,"StartOutlook");Check(startOutlook.Enabled&&!startOutlook.Checked,"Outlook start opt-in");startOutlook.Checked=true;tabs.SelectedIndex=0;Pump();tabs.SelectedIndex=3;Pump();Check(startOutlook.Checked,"Outlook draft not retained");
                         tabs.SelectedIndex=0;Pump();Check(profile.Controls.Find("AnimationDuration",true).OfType<NumericUpDown>().Count()==1,"Animation duration must be adjustable");var duration=Find<NumericUpDown>(profile,"AnimationDuration");Check(!duration.Enabled&&duration.Value==300,"Default duration and disabled state");Find<CheckBox>(profile,"AnimateWindows").Checked=true;Pump();Check(duration.Enabled,"Duration must be editable when animation enabled");duration.Value=650;tabs.SelectedIndex=1;Pump();tabs.SelectedIndex=0;Pump();Check(duration.Value==650&&profile.Result.AnimationDurationMs==650,"Duration survives tab exchange");Find<CheckBox>(profile,"AnimateWindows").Checked=false;Pump();Check(!duration.Enabled&&duration.Value==650,"Disabling animation retains duration");Find<CheckBox>(profile,"CloseToolsOnExit").Checked=true;Find<CheckBox>(profile,"AnimateWindows").Checked=true;Capture(profile,prefix+"settings.png");tabs.SelectedIndex=1;Pump();Check(profile.Result.CloseToolsOnExit&&profile.Result.AnimateWindows&&profile.Result.LaunchProfileId==second.Id,"Lifecycle/animation draft lost on tab exchange");
                         Check(name.Text=="Документы"&&members.GetItemChecked(4)&&profile.Result.AutoStartProfileId==second.Id,"Switching settings tabs lost draft");
                         selector.SelectedIndex=0;Pump();Check(members.CheckedItems.Count==1,"Switch preserves membership");
                         CheckProfileLayout(profile);
                         profile.Size=profile.MinimumSize;profile.FitWorkArea();Pump();CheckProfileLayout(profile);CheckFooter(profile,true);if(!SystemInformation.HighContrast)CheckFlatTabs(Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip"),1);
-                        var viewport=Find<Panel>(profile,"ProfileViewport");
-                        if(viewport.VerticalScroll.Visible){viewport.ScrollControlIntoView(Find<Label>(profile,"StartupStatus"));Pump();Check(viewport.RectangleToScreen(viewport.ClientRectangle).Contains(auto.RectangleToScreen(auto.ClientRectangle)),"Autostart must scroll fully into view");viewport.AutoScrollPosition=Point.Empty;Pump();}
+                        profile.SelectSection(2);Pump();
+                        Check(auto.Visible&&launch.Visible&&auto.SelectedIndex==2&&launch.SelectedIndex==2&&startup.Checked,"Startup selections lost at minimum size");
+                        profile.SelectSection(1);Pump();
                         Capture(profile,prefix+"profile-small.png");
                         profile.Size=new Size(760,690);profile.FitWorkArea();Pump();CheckProfileLayout(profile);Capture(profile,prefix+"profile.png");selector.SelectedIndex=1;profile.DeleteCurrent();Pump();
                         Check(profile.Result.AutoStartProfileId==null&&profile.Result.LaunchProfileId==null&&profile.Result.Profiles.Count==2&&catalog.Profiles.Count==2&&catalog.AutoStartProfileId==catalog.Profiles[0].Id,"Deletion and draft isolation");
@@ -288,13 +297,14 @@ namespace OfficeTools {
                     Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");
                     menu.Show(form,new Point(40,40));Pump();Capture(menu,prefix+"tray.png");menu.Close();Pump();
                     var openSettings=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Настройки…");
-                    var openExtensions=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Расширения…");
+                    Check(menu.Items[0].Text=="Открыть Outlook"&&!menu.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text.StartsWith("Расширения")||x.Text.StartsWith("Компоненты")),"Unexpected tray actions");
                     var openMain=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Открыть Launcher");
                     form.Hide();Pump();openSettings.PerformClick();Pump();
                     var detached=form.SettingsForChecks;Check(detached!=null&&detached.Visible&&!form.Visible&&detached.Owner==null,"Settings exposed the main form");WaitForPresentation(detached);Check(detached.PresentationCount==1,"Settings prepared presentation missing");
                     openSettings.PerformClick();Pump();Check(ReferenceEquals(detached,form.SettingsForChecks),"Duplicate settings window");
                     for(int i=0;i<20&&!Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим");i++){Pump();Thread.Sleep(10);}
                     Check(Find<Label>(detached,"OutlookInfo").Text.Contains("Демонстрационный режим")&&Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим"),"Hidden settings diagnostics were not warmed");
+                    detached.SelectSection(5);Pump();var openExtensions=Find<Button>(detached,"ExtensionsButton");
                     openExtensions.PerformClick();Pump();var ext=form.ExtensionsForChecks;
                     Check(ext!=null&&ext.Visible&&!form.Visible&&ext.Owner==null,"Extensions exposed the main form");WaitForPresentation(ext);Check(ext.PresentationCount==1,"Extensions prepared presentation missing");
                     openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks),"Duplicate extensions window");

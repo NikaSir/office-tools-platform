@@ -18,7 +18,7 @@ namespace OfficeTools {
             "Apps", "Apps/Office Agenda","Apps/Office Mail Ticker","Apps/Office Link",
             "Runtime","Runtime/dotnet","Libraries","Extensions","Extensions/Outlook","Extensions/Word","Extensions/Explorer","Extensions/Office Tools Add-in","Extensions/Settings",
             "Portable","Config","Config/Launcher","Config/Agenda","Config/MailTicker","Config/Link","Config/Profiles",
-            "Updates","Backups","Logs"
+            "Updates","Backups","Logs","Sound"
         };
         public static void Ensure(string root) {
             if(!Path.IsPathRooted(root)) throw new IOException("Путь к комплексу должен быть абсолютным.");

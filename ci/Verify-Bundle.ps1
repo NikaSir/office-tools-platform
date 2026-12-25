@@ -1,8 +1,9 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$Inputs,
     [Parameter(Mandatory=$true)][string]$LauncherZip
 )
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
 Set-StrictMode -Version Latest
 $repo=(Resolve-Path "$PSScriptRoot/..").Path
 $inputs=(Resolve-Path $Inputs).Path
@@ -211,7 +212,8 @@ foreach($c in $lock.components) {
 $launchDir=Join-Path $work 'launcher'
 Unpack $launcherZip $launchDir
 Copy-Contents $launchDir $stage
-Copy-Item "$repo/ci/README_*.txt" $stage
+Copy-Contents "$repo/Sound" "$stage/Sound"
+Copy-Item "$repo/ci/README_PORTABLE_RU.txt" $stage
 Copy-Item "$repo/ci/ROADMAP-v1.1.md" "$stage/ROADMAP-v1.1.md"
 Copy-Item "$repo/ci/CODE_REVIEW_beta038.md" "$stage/CODE_REVIEW_beta038.md"
 Verify-Binaries $stage $true
@@ -223,8 +225,10 @@ if($env:GITHUB_EVENT_NAME -eq 'pull_request'){ $head=$event.pull_request.head.sh
 $manifest=[ordered]@{
     bundle=$lock.bundle
     input_commit=$lock.input_commit
+    ui="1.2"
+    agenda_runtime=[ordered]@{included=$false;framework='Microsoft.WindowsDesktop.App';architecture='x64';minimum='10.0.15';major_minor='10.0'}
     components=@($lock.components)+@([ordered]@{
-        repo='office-tools-platform'; pr=4; head=$head; run=$env:GITHUB_RUN_ID
+        repo='office-tools-platform'; pr=$(if($env:GITHUB_EVENT_NAME -eq "pull_request"){$event.number}else{$null}); head=$head; run=$env:GITHUB_RUN_ID
         version=$lock.bundle; launcher_zip_sha256=(Hash $launcherZip)
         ci_url="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     })
@@ -248,3 +252,160 @@ foreach($line in $check) {
 }
 Verify-Binaries $readback
 Write-Host "Verified complete archive: $output SHA-256 $(Hash $output)"
+
+# Package only a fresh directory. Never merge into an installed profile.
+$portable=Join-Path $work 'portable'
+$root=Join-Path $portable 'Office Tools'
+New-Item $root -ItemType Directory | Out-Null
+foreach($item in 'Extensions','Sound','OfficeLauncher.exe','OfficeLauncher.exe.config','LICENSE','BUILD-MANIFEST.json'){
+    Copy-Item -LiteralPath (Join-Path $readback $item) -Destination $root -Recurse
+}
+$appFolder=Join-Path $root 'Apps'
+New-Item $appFolder -ItemType Directory | Out-Null
+Copy-Item "$readback/Apps/Office Agenda" $appFolder -Recurse
+$selectedTicker=Join-Path $appFolder 'Office Mail Ticker'
+New-Item $selectedTicker -ItemType Directory | Out-Null
+foreach($file in 'OfficeMailTicker.exe','OfficeMailTicker.exe.config','OfficeMailTicker.Addin.dll','OfficeMailTicker.integrity','Demo.cmd','README.txt','LICENSE'){
+    Copy-Item -LiteralPath "$readback/Apps/Office Mail Ticker/$file" $selectedTicker
+}
+$ext=Join-Path $root 'Extensions/Office Tools Add-in'
+$setup=Join-Path $ext 'OfficeToolsAddinSetup.exe'
+Demand ((Hash $setup) -eq $lock.setup_sha) 'Setup digest'
+$payload=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
+foreach($name in 'OfficeTools.Addin.Word.dll','OfficeTools.Addin.Outlook.dll','OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config'){
+    $stream=$payload.GetManifestResourceStream($name)
+    Demand ($null -ne $stream) "Missing setup resource $name"
+    $target=[IO.File]::Open((Join-Path $ext $name),'CreateNew')
+    try{$stream.CopyTo($target)}finally{$target.Dispose();$stream.Dispose()}
+}
+Copy-Item "$repo/ci/README_PORTABLE_RU.txt" $root
+Copy-Item "$repo/ci/README_PORTABLE_RU.txt" "$portable/README_РУС.txt"
+function Write-Sums($dir){
+    Get-ChildItem $dir -File -Recurse | Sort-Object FullName | ForEach-Object {
+        $rel=$_.FullName.Substring($dir.Length+1).Replace('\','/')
+        "$(Hash $_.FullName)  $rel"
+    } | Set-Content "$dir/SHA256SUMS.txt" -Encoding UTF8
+}
+foreach($component in $manifest.components){
+    $name=$component.repo
+    $source=if($name -eq 'office-tools-platform'){$repo}else{"$repo/review/$name"}
+    Demand ((git -C $source rev-parse HEAD) -eq $component.head) "Unexpected source revision $name"
+}
+Write-Sums $root
+Write-Sums $portable
+$output=Join-Path $repo "build/OfficeTools_$($lock.bundle)_win-x64_portable.zip"
+[IO.Compression.ZipFile]::CreateFromDirectory($portable,$output)
+$final=Join-Path $work 'final'
+[IO.Compression.ZipFile]::ExtractToDirectory($output,$final)
+$actual=Join-Path $final 'Office Tools'
+foreach($dir in $final,$actual){
+    $check=Get-Content "$dir/SHA256SUMS.txt" -Encoding UTF8
+    Demand ((Get-ChildItem $dir -File -Recurse).Count -eq $check.Count+1) 'Portable count mismatch'
+    foreach($line in $check){
+        $parts=$line -split '  ',2
+        Demand ((Hash (Join-Path $dir $parts[1])) -eq $parts[0]) "Portable hash mismatch $line"
+    }
+}
+Demand (@(Get-ChildItem $final -File -Recurse -Filter '*setup*.exe').Count -eq 1) 'Unexpected installer'
+Demand ((Hash "$actual/Extensions/Office Tools Add-in/OfficeToolsAddinSetup.exe") -eq $lock.setup_sha) 'Service installer missing'
+Demand ((Hash "$actual/Apps/Office Agenda/OfficeAgenda.exe") -eq $lock.agenda_exe_sha) 'Agenda digest'
+$waves=@(Get-ChildItem "$actual/Sound" -Filter '*.wav')
+Demand ($waves.Count -eq 4) 'WAV count'
+foreach($line in (Get-Content "$actual/Sound/SHA256SUMS.txt")){
+    $pair=$line -split '  ',2
+    Demand ((Hash (Join-Path "$actual/Sound" $pair[1])) -eq $pair[0]) "Preset changed $line"
+}
+Verify-Binaries $actual
+Demand (!(Test-Path "$actual/Runtime") -and !(Test-Path "$final/Для СБ")) 'Portable contains extra directories'
+$excluded=@(Get-ChildItem $final -File -Recurse | Where-Object {
+    $_.Extension -in '.zip','.cs','.csproj','.sln','.msi' -or
+    $_.Name -in 'dotnet.exe','coreclr.dll','hostfxr.dll','System.Windows.Forms.dll'
+})
+Demand ($excluded.Count -eq 0) 'Portable contains runtime or source files'
+# Both packaged viewers must prefer the add-in order over an older Ticker save.
+$fixture=Join-Path $work 'tree-order-check'
+New-Item $fixture -ItemType Directory | Out-Null
+$legacyOrder=Join-Path $fixture 'options.txt'
+$addinOrder=Join-Path $fixture 'conversation-fields.v1.txt'
+Set-Content -LiteralPath $legacyOrder -Value 'ConversationFieldOrder=Subject,Received,Sender'
+Set-Content -LiteralPath $addinOrder -Value 'Folder,Received,HiddenSender,Subject'
+foreach($viewer in @(
+    @{path="$actual/Apps/Office Mail Ticker/OfficeMailTicker.exe"; type='OutlookMailTicker.ConversationFields'},
+    @{path="$actual/Extensions/Office Tools Add-in/OfficeTools.Addin.Outlook.dll"; type='OfficeTools.Unified.Tree.ConversationFields'}
+)){
+    $model=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($viewer.path)).GetType($viewer.type,$true)
+    $flags=[Reflection.BindingFlags]'Static,NonPublic'
+    $legacy=$model.GetMethod('ReadSavedOrder',$flags).Invoke($null,[object[]]@([string]$legacyOrder))
+    Demand (($legacy -join ',') -eq 'Subject,Received,Sender') 'Legacy tree order was lost'
+    $params=New-Object 'System.Object[]' 2
+    $params[0]=[string]$addinOrder
+    $params[1]=[Management.Automation.LanguagePrimitives]::ConvertTo($legacy,$model.GetMethod('ReadSavedOrder',$flags).ReturnType)
+    $order=$model.GetMethod('ReadEffectiveOrder',$flags).Invoke($null,$params)
+    Demand (($order -join ',') -eq 'Folder,Received,HiddenSender,Subject') 'Viewer rejects the order saved by the add-in'
+    $params=New-Object 'System.Object[]' 5
+    $params[0]=[Management.Automation.LanguagePrimitives]::ConvertTo($order,$model.GetMethod('ReadEffectiveOrder',$flags).ReturnType)
+    $params[1]='Sender'
+    $params[2]=[datetime]'2026-12-25T13:00:00'
+    $params[3]='Subject'
+    $params[4]='Folder'
+    $caption=$model.GetMethod('Format',$flags).Invoke($null,$params)
+    Demand ($caption -eq 'Folder · 25.12.2026 13:00 · Subject') 'Viewer field placement or visibility is incorrect'
+}
+Write-Host 'Both Portable tree viewers preferred the add-in field order over the legacy order'
+Write-Host "Verified Portable SHA-256 $(Hash $output)"
+
+# Exercise the exact extracted Launcher in a clean hosted runner's Documents folder.
+Demand ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') 'Smoke requires hosted Windows'
+$docs=[Environment]::GetFolderPath('MyDocuments')
+Demand (![string]::IsNullOrWhiteSpace($docs)) 'No Documents folder'
+$homePath=Join-Path $docs 'Office Tools'
+Demand ((Get-Content "$env:RUNNER_TEMP/office-clean-profile.txt") -eq $docs) 'Expected fresh CI profile before tests'
+if(Test-Path $homePath){
+    # Only the preceding tests ran since Build.ps1 recorded a clean hosted profile.
+    [IO.Directory]::Move($homePath, (Join-Path $docs ("OfficeTools-checks-"+[Guid]::NewGuid().ToString("N"))))
+}
+Demand (!(Test-Path $homePath)) 'Will not overwrite existing user files'
+Copy-Item $actual $homePath -Recurse
+$app=Join-Path $homePath 'OfficeLauncher.exe'
+$process=Start-Process $app -WorkingDirectory $homePath -PassThru
+try {
+    Start-Sleep 3
+    Demand (!$process.HasExited) 'Portable startup failed'
+    $second=Start-Process $app -WorkingDirectory $homePath -PassThru
+    Demand ($second.WaitForExit(15000)) 'Second launch did not signal first instance'
+    for($i=0;$i -lt 100;$i++){
+        $process.Refresh()
+        if($process.MainWindowHandle -ne 0){break}
+        Start-Sleep -Milliseconds 150
+    }
+    Demand ($process.MainWindowHandle -ne 0 -and $process.Responding -and $process.MainWindowTitle -match 'Launcher') "Launcher not responsive: $($process.MainWindowTitle)"
+    Write-Host "Portable launch and reveal: $($process.MainWindowTitle)"
+} finally {
+    if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+}
+
+
+# Run the exact compact Agenda extracted from the Portable with a runtime staged
+# outside both the package and the simulated user installation.
+$external=Join-Path $work 'ci-dependencies'
+$runtime=& "$repo/runtime/Deploy-Runtime.ps1" -Root $external -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip" -Download
+Demand (Test-Path "$runtime/dotnet.exe") 'CI runtime unavailable'
+$token=[Guid]::NewGuid().ToString('N')
+$prefix='Local\OfficeTools.Lifecycle.v1.'+$token
+$ready=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Ready')
+$stop=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Stop')
+$launch=[Diagnostics.ProcessStartInfo]::new((Join-Path $homePath 'Apps/Office Agenda/OfficeAgenda.exe'))
+$launch.UseShellExecute=$false
+$launch.EnvironmentVariables['OFFICE_TOOLS_LIFECYCLE_TOKEN']=$token
+$launch.EnvironmentVariables['DOTNET_ROOT']=$runtime
+$launch.EnvironmentVariables['DOTNET_ROOT_X64']=$runtime
+$process=[Diagnostics.Process]::Start($launch)
+try {
+    Demand ($ready.WaitOne(25000) -and !$process.HasExited) 'Portable Agenda did not start'
+    $stop.Set() | Out-Null
+    Demand ($process.WaitForExit(15000) -and $process.ExitCode -eq 0) 'Portable Agenda did not stop cleanly'
+    Write-Host 'Portable Agenda started and stopped with separately staged CI runtime'
+} finally {
+    if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+    $process.Dispose();$ready.Dispose();$stop.Dispose()
+}
