@@ -3,6 +3,7 @@
     [Parameter(Mandatory=$true)][string]$LauncherZip
 )
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
 Set-StrictMode -Version Latest
 $repo=(Resolve-Path "$PSScriptRoot/..").Path
 $inputs=(Resolve-Path $Inputs).Path
@@ -333,6 +334,11 @@ Demand ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-
 $docs=[Environment]::GetFolderPath('MyDocuments')
 Demand (![string]::IsNullOrWhiteSpace($docs)) 'No Documents folder'
 $homePath=Join-Path $docs 'Office Tools'
+Demand ((Get-Content "$env:RUNNER_TEMP/office-clean-profile.txt") -eq $docs) 'Expected fresh CI profile before tests'
+if(Test-Path $homePath){
+    # Only the preceding tests ran since Build.ps1 recorded a clean hosted profile.
+    [IO.Directory]::Move($homePath, (Join-Path $docs ("OfficeTools-checks-"+[Guid]::NewGuid().ToString("N"))))
+}
 Demand (!(Test-Path $homePath)) 'Will not overwrite existing user files'
 Copy-Item $actual $homePath -Recurse
 $app=Join-Path $homePath 'OfficeLauncher.exe'

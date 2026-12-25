@@ -1,5 +1,10 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+if($env:RUNNER_ENVIRONMENT -eq 'github-hosted'){
+    $docs=[Environment]::GetFolderPath('MyDocuments')
+    if(!$docs -or (Test-Path (Join-Path $docs 'Office Tools'))){throw 'Expected fresh hosted profile before UI tests'}
+    Set-Content -LiteralPath "$env:RUNNER_TEMP/office-clean-profile.txt" -Value $docs
+}
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
 if (!$vs) { throw 'Visual Studio Build Tools not found.' }
