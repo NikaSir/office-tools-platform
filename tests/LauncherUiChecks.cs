@@ -81,7 +81,7 @@ namespace OfficeTools {
         }
         static void CheckFlatTabs(Control strip,int selected){
             var buttons=strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ToArray();
-            Check(buttons.Length==4,"Expected four flat tabs");
+            Check(buttons.Length==(strip.Name=="SettingsTabStrip"?5:4),"Wrong tab count");
             Check(buttons.Count(b=>b.Selected)==1&&buttons[selected].Selected,"Flat tab selection incorrect");
             foreach(var b in buttons){
                 Check(b.Visible&&b.Width>0&&b.Height>=30,"Flat tab hidden or too small");
@@ -162,14 +162,14 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.1-");
-                    Check(Find<Button>(form,"ExtensionsButton").Visible,"Extensions entry missing");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.2-beta001-");
+                    Check(form.Controls.Find("ExtensionsButton",true).Length==0,"Extensions outside settings");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
                         Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
-                        Check(Brand.Version=="0.1.1","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.2-beta001","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         Check(extensions.Controls.Find("ApproveTreePackage",true).Length==0,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
@@ -256,7 +256,7 @@ namespace OfficeTools {
                         Find<Button>(profile,"NewProfile").PerformClick();Pump();name.Text="Документы";Pump();members.SetItemChecked(4,true);Pump();
                         Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
-                        var tabs=Find<NikaSSettingsPages>(profile,"SettingsTabs");Check(tabs.TabPages.Count==4,"Settings sections missing");
+                        var tabs=Find<NikaSSettingsPages>(profile,"SettingsTabs");Check(tabs.TabPages.Count==5,"Settings sections missing");
                         if(!SystemInformation.HighContrast){
                             var strip=Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip");
                             Check(tabs.DisplayRectangle==tabs.ClientRectangle,"Settings contains a native tab frame");
@@ -288,13 +288,14 @@ namespace OfficeTools {
                     Check(menu.Items.OfType<ToolStripSeparator>().Count()==3&&menu.Items.OfType<ToolStripMenuItem>().Any(item=>item.Text=="Настройки…"),"Tray settings and sections missing");
                     menu.Show(form,new Point(40,40));Pump();Capture(menu,prefix+"tray.png");menu.Close();Pump();
                     var openSettings=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Настройки…");
-                    var openExtensions=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Расширения…");
+                    Check(menu.Items[0].Text=="Открыть Outlook"&&!menu.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text.StartsWith("Расширения")||x.Text.StartsWith("Компоненты")),"Unexpected tray actions");
                     var openMain=menu.Items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="Открыть Launcher");
                     form.Hide();Pump();openSettings.PerformClick();Pump();
                     var detached=form.SettingsForChecks;Check(detached!=null&&detached.Visible&&!form.Visible&&detached.Owner==null,"Settings exposed the main form");WaitForPresentation(detached);Check(detached.PresentationCount==1,"Settings prepared presentation missing");
                     openSettings.PerformClick();Pump();Check(ReferenceEquals(detached,form.SettingsForChecks),"Duplicate settings window");
                     for(int i=0;i<20&&!Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим");i++){Pump();Thread.Sleep(10);}
                     Check(Find<Label>(detached,"OutlookInfo").Text.Contains("Демонстрационный режим")&&Find<Label>(detached,"RuntimeInfo").Text.Contains("Демонстрационный режим"),"Hidden settings diagnostics were not warmed");
+                    detached.SelectSection(4);Pump();var openExtensions=Find<Button>(detached,"ExtensionsButton");
                     openExtensions.PerformClick();Pump();var ext=form.ExtensionsForChecks;
                     Check(ext!=null&&ext.Visible&&!form.Visible&&ext.Owner==null,"Extensions exposed the main form");WaitForPresentation(ext);Check(ext.PresentationCount==1,"Extensions prepared presentation missing");
                     openExtensions.PerformClick();Pump();Check(ReferenceEquals(ext,form.ExtensionsForChecks),"Duplicate extensions window");

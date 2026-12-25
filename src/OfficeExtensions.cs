@@ -31,9 +31,9 @@ namespace OfficeTools {
         }
     }
     internal static class OfficeExtensions {
-        internal const string Version="1.1.0";
+        internal const string Version="1.1.1-beta002";
         // Pinned exact installer emitted by the reviewed office-link candidate CI.
-        internal const string InstallerHash="bf8b793c97cde4b64ed3e4111be2e51d20e6571d6717aae9c766c041f43555c1";
+        internal const string InstallerHash="cdc3f0f2ee9601c7f44f75387dfcdbf622556da49bffa8b5c1dffa4955948d39";
         internal static readonly ExtensionSpec[] Specs={
             new ExtensionSpec("Word","WINWORD","{9432D97B-45C0-49CA-8772-5B5E4F6F8137}"),
             new ExtensionSpec("Outlook","OUTLOOK","{6C1AE129-55C6-46DA-95D2-41DC4AED5360}")

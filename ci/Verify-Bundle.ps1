@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$Inputs,
     [Parameter(Mandatory=$true)][string]$LauncherZip
 )
@@ -211,7 +211,8 @@ foreach($c in $lock.components) {
 $launchDir=Join-Path $work 'launcher'
 Unpack $launcherZip $launchDir
 Copy-Contents $launchDir $stage
-Copy-Item "$repo/ci/README_*.txt" $stage
+Copy-Contents "$repo/Sound" "$stage/Sound"
+Copy-Item "$repo/ci/README_PORTABLE_RU.txt" $stage
 Copy-Item "$repo/ci/ROADMAP-v1.1.md" "$stage/ROADMAP-v1.1.md"
 Copy-Item "$repo/ci/CODE_REVIEW_beta038.md" "$stage/CODE_REVIEW_beta038.md"
 Verify-Binaries $stage $true
@@ -223,8 +224,10 @@ if($env:GITHUB_EVENT_NAME -eq 'pull_request'){ $head=$event.pull_request.head.sh
 $manifest=[ordered]@{
     bundle=$lock.bundle
     input_commit=$lock.input_commit
+    ui="1.2"
+    runtime=(Get-Content "$repo/runtime/runtime-package.json" -Raw | ConvertFrom-Json)
     components=@($lock.components)+@([ordered]@{
-        repo='office-tools-platform'; pr=4; head=$head; run=$env:GITHUB_RUN_ID
+        repo='office-tools-platform'; pr=$(if($env:GITHUB_EVENT_NAME -eq "pull_request"){$event.number}else{$null}); head=$head; run=$env:GITHUB_RUN_ID
         version=$lock.bundle; launcher_zip_sha256=(Hash $launcherZip)
         ci_url="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     })
@@ -248,3 +251,104 @@ foreach($line in $check) {
 }
 Verify-Binaries $readback
 Write-Host "Verified complete archive: $output SHA-256 $(Hash $output)"
+
+# Package only a fresh directory. Never merge into an installed profile.
+$portable=Join-Path $work 'portable'
+$root=Join-Path $portable 'Office Tools'
+$audit=Join-Path $portable 'Для СБ'
+New-Item $root,$audit -ItemType Directory | Out-Null
+foreach($item in 'Extensions','Sound','OfficeLauncher.exe','OfficeLauncher.exe.config','LICENSE','BUILD-MANIFEST.json'){
+    Copy-Item -LiteralPath (Join-Path $readback $item) -Destination $root -Recurse
+}
+$appFolder=Join-Path $root 'Apps'
+New-Item $appFolder -ItemType Directory | Out-Null
+Copy-Item "$readback/Apps/Office Agenda" $appFolder -Recurse
+$selectedTicker=Join-Path $appFolder 'Office Mail Ticker'
+New-Item $selectedTicker -ItemType Directory | Out-Null
+foreach($file in 'OfficeMailTicker.exe','OfficeMailTicker.exe.config','OfficeMailTicker.Addin.dll','OfficeMailTicker.integrity','Demo.cmd','README.txt','LICENSE'){
+    Copy-Item -LiteralPath "$readback/Apps/Office Mail Ticker/$file" $selectedTicker
+}
+$ext=Join-Path $root 'Extensions/Office Tools Add-in'
+$setup=Join-Path $ext 'OfficeToolsAddinSetup.exe'
+Demand ((Hash $setup) -eq $lock.setup_sha) 'Setup digest'
+$payload=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
+foreach($name in 'OfficeTools.Addin.Word.dll','OfficeTools.Addin.Outlook.dll','OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config'){
+    $stream=$payload.GetManifestResourceStream($name)
+    Demand ($null -ne $stream) "Missing setup resource $name"
+    $target=[IO.File]::Open((Join-Path $ext $name),'CreateNew')
+    try{$stream.CopyTo($target)}finally{$target.Dispose();$stream.Dispose()}
+}
+Copy-Item "$repo/runtime/runtime-package.json","$repo/contracts/OFFICE_TOOLS_UI_v1.2.md","$repo/ci/bundle-inputs.json" $audit
+Copy-Item "$repo/ci/README_PORTABLE_RU.txt" $root
+Copy-Item "$repo/ci/README_PORTABLE_RU.txt" "$portable/README_РУС.txt"
+$rt=& "$repo/runtime/Deploy-Runtime.ps1" -Root $root -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip" -Download
+Demand (Test-Path "$rt/dotnet.exe") 'Runtime missing'
+function Write-Sums($dir){
+    Get-ChildItem $dir -File -Recurse | Sort-Object FullName | ForEach-Object {
+        $rel=$_.FullName.Substring($dir.Length+1).Replace('\','/')
+        "$(Hash $_.FullName)  $rel"
+    } | Set-Content "$dir/SHA256SUMS.txt" -Encoding UTF8
+}
+$sources=Join-Path $audit 'Исходный код'
+New-Item $sources -ItemType Directory | Out-Null
+foreach($component in $manifest.components){
+    $name=$component.repo
+    $source=if($name -eq 'office-tools-platform'){$repo}else{"$repo/review/$name"}
+    $revision=git -C $source rev-parse HEAD
+    Demand ($revision -eq $component.head) "Unexpected source revision $name"
+    git -C $source archive --format=zip "--output=$sources/$name.zip" $revision -- . ':(exclude,icase)*.exe' ':(exclude,icase)*.msi' ':(exclude,icase)*.dll'
+    Demand ($LASTEXITCODE -eq 0) "Source archive failed $name"
+}
+Write-Sums $root
+Write-Sums $portable
+$output=Join-Path $repo "build/OfficeTools_$($lock.bundle)_win-x64_portable.zip"
+[IO.Compression.ZipFile]::CreateFromDirectory($portable,$output)
+$final=Join-Path $work 'final'
+[IO.Compression.ZipFile]::ExtractToDirectory($output,$final)
+$actual=Join-Path $final 'Office Tools'
+foreach($dir in $final,$actual){
+    $check=Get-Content "$dir/SHA256SUMS.txt" -Encoding UTF8
+    Demand ((Get-ChildItem $dir -File -Recurse).Count -eq $check.Count+1) 'Portable count mismatch'
+    foreach($line in $check){
+        $parts=$line -split '  ',2
+        Demand ((Hash (Join-Path $dir $parts[1])) -eq $parts[0]) "Portable hash mismatch $line"
+    }
+}
+Demand (@(Get-ChildItem $final -File -Recurse -Filter '*setup*.exe').Count -eq 1) 'Unexpected installer'
+Demand ((Hash "$actual/Extensions/Office Tools Add-in/OfficeToolsAddinSetup.exe") -eq $lock.setup_sha) 'Service installer missing'
+Demand ((Hash "$actual/Apps/Office Agenda/OfficeAgenda.exe") -eq $lock.agenda_exe_sha) 'Agenda digest'
+$waves=@(Get-ChildItem "$actual/Sound" -Filter '*.wav')
+Demand ($waves.Count -eq 4) 'WAV count'
+foreach($line in (Get-Content "$actual/Sound/SHA256SUMS.txt")){
+    $pair=$line -split '  ',2
+    Demand ((Hash (Join-Path "$actual/Sound" $pair[1])) -eq $pair[0]) "Preset changed $line"
+}
+Verify-Binaries $actual
+$again=& "$repo/runtime/Deploy-Runtime.ps1" -Root $actual -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip"
+Demand (Test-Path "$again/dotnet.exe") 'Readback runtime missing'
+Write-Host "Verified Portable SHA-256 $(Hash $output)"
+
+# Exercise the exact extracted Launcher in a clean hosted runner's Documents folder.
+Demand ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') 'Smoke requires hosted Windows'
+$docs=[Environment]::GetFolderPath('MyDocuments')
+Demand (![string]::IsNullOrWhiteSpace($docs)) 'No Documents folder'
+$homePath=Join-Path $docs 'Office Tools'
+Demand (!(Test-Path $homePath)) 'Will not overwrite existing user files'
+Copy-Item $actual $homePath -Recurse
+$app=Join-Path $homePath 'OfficeLauncher.exe'
+$process=Start-Process $app -WorkingDirectory $homePath -PassThru
+try {
+    Start-Sleep 3
+    Demand (!$process.HasExited) 'Portable startup failed'
+    $second=Start-Process $app -WorkingDirectory $homePath -PassThru
+    Demand ($second.WaitForExit(15000)) 'Second launch did not signal first instance'
+    for($i=0;$i -lt 100;$i++){
+        $process.Refresh()
+        if($process.MainWindowHandle -ne 0){break}
+        Start-Sleep -Milliseconds 150
+    }
+    Demand ($process.MainWindowHandle -ne 0 -and $process.Responding -and $process.MainWindowTitle -match 'Launcher') "Launcher not responsive: $($process.MainWindowTitle)"
+    Write-Host "Portable launch and reveal: $($process.MainWindowTitle)"
+} finally {
+    if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+}

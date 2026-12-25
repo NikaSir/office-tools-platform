@@ -54,12 +54,12 @@ namespace OfficeTools {
                 Thread.Sleep(Math.Min(100,Math.Max(1,milliseconds-(int)clock.ElapsedMilliseconds)));
             }while(true);
         }
-        internal const string TickerCandidateVersion="0.4.56";
+        internal const string TickerCandidateVersion="0.4.57-beta001";
         internal static bool CompatibleTickerVersion(string value){
             return String.Equals(value,TickerCandidateVersion,StringComparison.Ordinal);
         }
-        internal const string AgendaCandidateVersion="0.1.1";
-        static readonly string[] SupportedAgendaVersions={"0.1.1-beta002","0.1.1-beta003","0.1.1-beta004","0.1.1-beta005","0.1.1-beta006","0.1.1-beta007","0.1.1-beta008","0.1.1-beta009","0.1.1-beta010","0.1.1-beta011","0.1.1-beta012","0.1.1-beta014","0.1.1-beta015",AgendaCandidateVersion};
+        internal const string AgendaCandidateVersion="0.1.2-beta001";
+        static readonly string[] SupportedAgendaVersions={"0.1.1","0.1.1-beta002","0.1.1-beta003","0.1.1-beta004","0.1.1-beta005","0.1.1-beta006","0.1.1-beta007","0.1.1-beta008","0.1.1-beta009","0.1.1-beta010","0.1.1-beta011","0.1.1-beta012","0.1.1-beta014","0.1.1-beta015",AgendaCandidateVersion};
         // The SDK embeds SourceRevisionId in ProductVersion for the compact Agenda build.
         // Match only explicitly supported versions and an optional full hexadecimal Git revision.
         internal static bool CompatibleAgendaVersion(string value){

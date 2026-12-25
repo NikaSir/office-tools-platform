@@ -59,7 +59,7 @@ namespace OfficeTools {
         }
         internal Catalog Result{get{return draft;}}
         internal bool Startup{get{return startup.Checked;}}
-        internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null,int initialTab=1){
+        internal ProfileDialog(Catalog original,bool start,Icon icon,bool remember,Action<Catalog,bool> apply=null,int initialTab=1,Action openExtensions=null){
             draft=original.Copy();
             Text="Настройки загрузчика";Icon=icon;Size=new Size(760,690);MinimumSize=new Size(600,680);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;Brand.FormStyle(this);
@@ -110,9 +110,15 @@ namespace OfficeTools {
             
             var general=new TabPage("Общие"){BackColor=Color.White};
             var profiles=new TabPage("Профили и автозапуск"){BackColor=Color.White};
-            var outlook=new TabPage("Microsoft Outlook"){BackColor=Color.White};
-            var components=new TabPage("Компоненты и Runtime"){BackColor=Color.White};
-            tabs.TabPages.AddRange(new[]{general,profiles,outlook,components});
+            var outlook=new TabPage("Outlook"){BackColor=Color.White};
+            var components=new TabPage("Компоненты"){BackColor=Color.White};
+            var extensions=new TabPage("Расширения"){BackColor=Color.White};
+            tabs.TabPages.AddRange(new[]{general,profiles,outlook,components,extensions});
+            var info=InfoPage(extensions,"Расширения Office","Проверка состояния, установка, обновление и удаление расширений Outlook, Word и Проводника.");
+            info.Name="ExtensionInfo";
+            var manageExtensions=new NikaSSettingsButton{Name="ExtensionsButton",Text="Управление расширениями…",AutoSize=true,Enabled=openExtensions!=null,Margin=new Padding(0,16,0,0)};
+            manageExtensions.Click+=(s,e)=>openExtensions?.Invoke();
+            ((TableLayoutPanel)extensions.Controls[0]).Controls.Add(manageExtensions,0,2);
             profiles.Controls.Add(viewport);
             var generalPanel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             generalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));general.AutoScroll=true;general.Controls.Add(generalPanel);
@@ -222,9 +228,9 @@ namespace OfficeTools {
                 string status;
                 try{status=remember?await Task.Run(()=>{var rt=RuntimeLocator.Current();return rt==null?"Desktop Runtime 10 x64 не найдена":rt.Caption+"\n"+rt.Root;}):"Демонстрационный режим";}
                 catch(Exception){status="Не удалось проверить Desktop Runtime";}
-                if(!IsDisposed&&!Disposing)runtimeInfo.Text="Launcher использует .NET Framework 4.8.\n\n"+status+"\n\nDesktop Runtime устанавливается отдельным пакетом.";
+                if(!IsDisposed&&!Disposing)runtimeInfo.Text="Launcher использует .NET Framework 4.8.\n\n"+status+"\n\nПолный Portable включает локальную среду выполнения.";
             }
-            tabs.SelectedIndex=Math.Max(0,Math.Min(3,initialTab));
+            tabs.SelectedIndex=Math.Max(0,Math.Min(4,initialTab));
             tabs.SelectedIndexChanged+=async(s,e)=>{
                 if(!Visible)return;
                 if(tabs.SelectedIndex==2)await CheckOutlook();
@@ -288,12 +294,12 @@ namespace OfficeTools {
             InitializeNikaSChrome();SetAppearance(draft.Appearance,draft.ColorMode);
             if(remember)RememberPlacement("profiles-window.txt");
         }
-        internal void SelectSection(int index){tabs.SelectedIndex=Math.Max(0,Math.Min(3,index));}
+        internal void SelectSection(int index){tabs.SelectedIndex=Math.Max(0,Math.Min(4,index));}
         static Label InfoPage(TabPage page,string heading,string value){
             var panel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             panel.Controls.Add(new Label{Text=heading,AutoSize=true,Font=new Font("Segoe UI",11f,FontStyle.Bold)},0,0);
-            var label=new Label{Name=page.Text=="Microsoft Outlook"?"OutlookInfo":page.Text=="Компоненты и Runtime"?"RuntimeInfo":"GeneralInfo",Text=value,AutoSize=true,Margin=new Padding(0,12,0,0)};
+            var label=new Label{Name=page.Text=="Outlook"?"OutlookInfo":page.Text=="Компоненты"?"RuntimeInfo":"GeneralInfo",Text=value,AutoSize=true,Margin=new Padding(0,12,0,0)};
             panel.Controls.Add(label,0,1);page.AutoScroll=true;page.Controls.Add(panel);
             page.SizeChanged+=(s,e)=>label.MaximumSize=new Size(Math.Max(100,page.ClientSize.Width-48),0);
             return label;
