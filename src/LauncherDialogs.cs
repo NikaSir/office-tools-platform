@@ -20,7 +20,7 @@ namespace OfficeTools {
             var commands=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,WrapContents=false,Margin=Padding.Empty};
             if(cancel!=null){cancel.MinimumSize=new Size(94,36);commands.Controls.Add(cancel);}
             ok.MinimumSize=new Size(108,36);commands.Controls.Add(ok);bar.Controls.Add(commands,1,0);
-            if(reset!=null){reset.MinimumSize=new Size(0,36);reset.Anchor=AnchorStyles.Left;bar.Controls.Add(reset,0,0);}
+            if(reset!=null){reset.Anchor=AnchorStyles.Left;bar.Controls.Add(reset,0,0);}
             if(cancel!=null){var font=new Font("Segoe UI",11f,FontStyle.Bold,GraphicsUnit.Point);ok.Font=font;ok.Disposed+=(s,e)=>font.Dispose();}
             footer.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(LauncherAppearance.Dark(bar)?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,footer.ClientSize.Width,0);};
             footer.Controls.Add(bar,0,1);return footer;
@@ -249,10 +249,12 @@ namespace OfficeTools {
                 var second=runtimeFirst?CheckOutlook():CheckRuntime();
                 await Task.WhenAll(first,second);
             };
-            tabs.Font=Font;
+            var settingsTabFont=new Font("Segoe UI",12f);
+            tabs.Font=settingsTabFont;
             tabs.Styled=!SystemInformation.HighContrast;
             var tabStrip=new NikaSSettingsTabStrip(tabs){Name="SettingsTabStrip",Visible=tabs.Styled};
-            var reset=new NikaSSettingsButton{Name="ResetSettings",Text="Сбросить…",AutoSize=true};
+            tabStrip.Disposed+=(s,e)=>settingsTabFont.Dispose();
+            var reset=new NikaSSettingsButton{Name="ResetSettings",Text="Сбросить…",AutoSize=true,MinimumSize=new Size(96,36)};
             var resetMenu=new ContextMenuStrip{Font=Font};
             void RestoreSection(TabPage section){
                 if(section==general){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
@@ -281,7 +283,7 @@ namespace OfficeTools {
                 }finally{sizing=false;}
             }
             viewport.SizeChanged+=(s,e)=>FitBody();body.Layout+=(s,e)=>FitBody();Shown+=(s,e)=>{FitWorkArea();FitBody();};DpiChanged+=(s,e)=>BeginInvoke((Action)(()=>{FitWorkArea();FitBody();}));
-            Brand.Apply(this);Brand.ButtonStyle(ok,true);reset.Kind=NikaSSettingsButtonKind.Text;reset.Invalidate();
+            Brand.Apply(this);Brand.ButtonStyle(ok,true);reset.Kind=NikaSSettingsButtonKind.Neutral;reset.Invalidate();
             // Rebuilding choices must never overwrite the selected startup id.
             selector.SelectedIndexChanged+=(s,e)=>{if(!updating)SelectProfile(selector.SelectedItem as LaunchProfile);};
             name.TextChanged+=(s,e)=>{if(!updating&&current!=null){current.Name=name.Text;int at=selector.SelectedIndex;if(at>=0){updating=true;selector.Items[at]=current;selector.SelectedIndex=at;updating=false;}RebuildAuto();}};
