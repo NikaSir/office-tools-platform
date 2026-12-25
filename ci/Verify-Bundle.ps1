@@ -328,7 +328,7 @@ New-Item $fixture -ItemType Directory | Out-Null
 $legacyOrder=Join-Path $fixture 'options.txt'
 $addinOrder=Join-Path $fixture 'conversation-fields.v1.txt'
 Set-Content -LiteralPath $legacyOrder -Value 'ConversationFieldOrder=Subject,Received,Sender'
-Set-Content -LiteralPath $addinOrder -Value 'Received,Sender,Subject'
+Set-Content -LiteralPath $addinOrder -Value 'Folder,Received,HiddenSender,Subject'
 foreach($viewer in @(
     @{path="$actual/Apps/Office Mail Ticker/OfficeMailTicker.exe"; type='OutlookMailTicker.ConversationFields'},
     @{path="$actual/Extensions/Office Tools Add-in/OfficeTools.Addin.Outlook.dll"; type='OfficeTools.Unified.Tree.ConversationFields'}
@@ -341,7 +341,7 @@ foreach($viewer in @(
     $params[0]=[string]$addinOrder
     $params[1]=[Management.Automation.LanguagePrimitives]::ConvertTo($legacy,$model.GetMethod('ReadSavedOrder',$flags).ReturnType)
     $order=$model.GetMethod('ReadEffectiveOrder',$flags).Invoke($null,$params)
-    Demand (($order -join ',') -eq 'Received,Sender,Subject') 'Viewer rejects the order saved by the add-in'
+    Demand (($order -join ',') -eq 'Folder,Received,HiddenSender,Subject') 'Viewer rejects the order saved by the add-in'
     $params=New-Object 'System.Object[]' 5
     $params[0]=[Management.Automation.LanguagePrimitives]::ConvertTo($order,$model.GetMethod('ReadEffectiveOrder',$flags).ReturnType)
     $params[1]='Sender'
@@ -349,7 +349,7 @@ foreach($viewer in @(
     $params[3]='Subject'
     $params[4]='Folder'
     $caption=$model.GetMethod('Format',$flags).Invoke($null,$params)
-    Demand ($caption -eq '25.12.2026 13:00 · Sender · Subject · Folder') 'Viewer field order or final folder is incorrect'
+    Demand ($caption -eq 'Folder · 25.12.2026 13:00 · Subject') 'Viewer field placement or visibility is incorrect'
 }
 Write-Host 'Both Portable tree viewers preferred the add-in field order over the legacy order'
 Write-Host "Verified Portable SHA-256 $(Hash $output)"
