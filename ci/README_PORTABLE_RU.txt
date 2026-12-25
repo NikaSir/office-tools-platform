@@ -1,5 +1,5 @@
-﻿Office Tools 0.1.2-beta003 • испытательный Portable для Windows x64
-Launcher 0.1.2-beta003, Agenda compact 0.1.2-beta002, Mail Ticker 0.4.57-beta003, Office Tools Add-in 1.1.1-beta004.
+﻿Office Tools 0.1.2-beta004 • испытательный Portable для Windows x64
+Launcher 0.1.2-beta004, Agenda compact 0.1.2-beta003, Mail Ticker 0.4.57-beta003, Office Tools Add-in 1.1.1-beta005.
 Проверяйте SHA256SUMS.txt после распаковки. Материалы для СБ находятся отдельно. Точные исходные ревизии и сборки указаны в Office Tools/BUILD-MANIFEST.json.
 Используйте чистый испытательный профиль Windows с .NET Framework 4.8. Закройте приложения Office. Скопируйте папку Office Tools в системные «Документы». Если она уже существует, остановитесь и используйте отдельный профиль. Не заменяйте Config, Sound и Runtime. Сохраните резервную копию настроек и собственных WAV.
 Запустите Office Tools/OfficeLauncher.exe. Для показа окна используйте значок в трее или повторный запуск. Через Launcher откройте Agenda и Mail Ticker. В комплекте уже есть локальная .NET Desktop Runtime 10.0.16 x64.
@@ -10,3 +10,5 @@ Launcher 0.1.2-beta003, Agenda compact 0.1.2-beta002, Mail Ticker 0.4.57-beta003
 При запуске почтовой ленты под управлением Launcher параметры Outlook доступны в настройках Launcher. При автономном запуске вкладка «Outlook» остаётся в ленте. Команда установки старой кнопки 1С удалена.
 
 Вкладка «Оповещения» находится последней. Выберите событие, затем сигнал. Для своего WAV используйте «Обзор…».
+
+Номер версии расположен под разделителем над кнопкой сброса.

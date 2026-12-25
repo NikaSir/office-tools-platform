@@ -1,20 +1,20 @@
 {
-  "bundle": "0.1.2-beta003",
+  "bundle": "0.1.2-beta004",
   "date": "2026-12-25",
-  "setup_sha": "1a37059fff8a57a3df5c8d652a5bb9647f5ddd49e503c8f999fd54301df22615",
+  "setup_sha": "7bf76d01ef0756c5feefb0ffd9f240c76cd6b25037472000decdc75df2177b04",
   "components": [
     {
       "repo": "office-agenda",
       "pr": 4,
-      "head": "22e0017c50f55910f3b02535bfa2e0c681709a9a",
-      "run": 51761776437,
-      "artifact": 17839402397,
-      "sha": "7a5de27e7471b95433fcfce04cbad90d67cabaa7a98ac524800c84aa14bdf585",
+      "head": "ac603de013d441dfc36bd79f29f3d47f0d2d1d79",
+      "run": 51765092400,
+      "artifact": 17840008744,
+      "sha": "475b9102e8e032facf71e826f145cf5f600efb0f4603f1a59f60806e201eaa12",
       "file": "agenda.zip",
-      "version": "0.1.2-beta002",
+      "version": "0.1.2-beta003",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-agenda/pull/4",
-      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51761776437",
+      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51765092400",
       "branch": "codex/agenda-0.1.2-beta001"
     },
     {
@@ -34,18 +34,18 @@
     {
       "repo": "office-link",
       "pr": 13,
-      "head": "320003da1e71cb106a3188826105fb3fa1d02cdb",
-      "run": 51762260638,
-      "artifact": 17839731553,
-      "sha": "20dae5b5d2db9f85d13d335ed88915be986bcb0e6eb375d6df0bbddfa64e1b7f",
+      "head": "ae14382d10b6eaab8ba98d54877ac46cafbd76de",
+      "run": 51765425522,
+      "artifact": 17839739519,
+      "sha": "241f2f5ad1cbbc2a99f006c68fdadac6ac6c4340af47c3a44bfde72192c7d0c5",
       "file": "addin.zip",
-      "version": "1.1.1-beta004",
+      "version": "1.1.1-beta005",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-link/pull/13",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51762260638",
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51765425522",
       "branch": "codex/addin-1.1.1-beta001"
     }
   ],
-  "agenda_exe_sha": "e2d987d970ee3f03dd493c2f5d834611f361da35e1a91952fe2291c019f92d47",
-  "input_commit": "664e40ec1282eab23f2cb515caf2228e6ace1ab6"
+  "agenda_exe_sha": "6ef21e9f0dff0fd7319cc5519f7f3761e9c52e2dde32a567203e71cc3f01df29",
+  "input_commit": "743af608174ac500e016aeb53d82809631cea54a"
 }

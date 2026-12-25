@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace OfficeTools {
     internal static class DialogChrome {
         internal static Label VersionLabel(string name="DialogVersion",bool inset=true){
-            var label=new Label{Name=name,Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Dock=DockStyle.Fill,Margin=Padding.Empty,Padding=inset?new Padding(18,5,18,6):new Padding(0,5,0,6),TextAlign=ContentAlignment.MiddleLeft};
+            var label=new Label{Name=name,Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Dock=DockStyle.Fill,Margin=Padding.Empty,Padding=inset?new Padding(18,8,18,3):new Padding(0,8,0,3),TextAlign=ContentAlignment.MiddleLeft};
             var font=new Font("Segoe UI",9f,FontStyle.Regular,GraphicsUnit.Point);label.Font=font;label.Disposed+=(s,e)=>font.Dispose();return label;
         }
         internal static TableLayoutPanel Footer(Button ok,Button cancel,Button reset=null){
@@ -15,14 +15,14 @@ namespace OfficeTools {
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             footer.Controls.Add(VersionLabel(),0,0);
-            var bar=new TableLayoutPanel{Name="DialogCommandBar",Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,RowCount=1,Padding=new Padding(15,8,15,8),Margin=Padding.Empty};
+            var bar=new TableLayoutPanel{Name="DialogCommandBar",Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,RowCount=1,Padding=new Padding(15,0,15,8),Margin=Padding.Empty};
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var commands=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,WrapContents=false,Margin=Padding.Empty};
             if(cancel!=null){cancel.MinimumSize=new Size(94,36);commands.Controls.Add(cancel);}
             ok.MinimumSize=new Size(108,36);commands.Controls.Add(ok);bar.Controls.Add(commands,1,0);
             if(reset!=null){reset.MinimumSize=new Size(0,36);reset.Anchor=AnchorStyles.Left;bar.Controls.Add(reset,0,0);}
             if(cancel!=null){var font=new Font("Segoe UI",11f,FontStyle.Bold,GraphicsUnit.Point);ok.Font=font;ok.Disposed+=(s,e)=>font.Dispose();}
-            bar.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(LauncherAppearance.Dark(bar)?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,bar.ClientSize.Width,0);};
+            footer.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(LauncherAppearance.Dark(bar)?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,footer.ClientSize.Width,0);};
             footer.Controls.Add(bar,0,1);return footer;
         }
     }

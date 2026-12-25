@@ -3,7 +3,7 @@
 Дополнение к v1.1. Согласовано в [issue 6](https://github.com/NikaSir/office-tools-platform/issues/6).
 
 
-Use Agenda as the reference: matching left-label column, stretch controls, spacing, tab/footer and numeric field conventions at 100–175% DPI. Keep independent application settings. Use common terminology and dedicated Оповещения tab in Mail Ticker. Align the sound section: Сигнал, Файл WAV, Обзор… and a paired Play / Stop preview (standard ▶ / ■ icons, not the text button Прослушать). Preserve existing settings, custom WAV paths and system signal options; do not silently change current choices.
+Use Agenda as the reference: matching left-label column, stretch controls, spacing, tab and numeric field conventions at 100–175% DPI. Keep independent application settings. Use common terminology and dedicated Оповещения tab in Mail Ticker. Align the sound section: Сигнал, Файл WAV, Обзор… and a paired Play / Stop preview (standard ▶ / ■ icons, not the text button Прослушать). Preserve existing settings, custom WAV paths and system signal options; do not silently change current choices.
 
 ## Sound folder
 Distribute root `Sound/` in installed and Portable kits with original local PCM16 WAV files: `NewMail.wav` (new mail), `UrgentMail.wav` (high importance), `MeetingReminder.wav` (first/second preliminary reminder), `MeetingNow.wav` (last reminder). Include README and SHA-256 manifest, no network playback. Prefer root-relative paths for packaged sounds, preserve existing absolute custom paths. Expose independent event choices and a preview; no duplicate notification on high importance. Safe fallback if a preset is unavailable; never overwrite user-supplied WAV on update.
@@ -28,3 +28,5 @@ Use consistent labels, label/field grid, file chooser, Play and Stop, independen
 Deliver full Portable only after successful candidate component and bundle CI. Validate the actual ZIP/digest: four original Sound WAV presets plus README and SHA-256 manifest, existing approved service Add-in installer under Extensions, no general installer, no overwritten user WAVs or settings. Manifest must identify actual candidate component heads/runs, not the previous stable PR. Verify exact assembled ZIP after unpacking, including version and integrity gates. Keep stable 0.1.1 Portable unchanged.
 
 Оповещения — последняя вкладка обоих приложений. Единый редактор с полями «Событие», «Сигнал», «Файл WAV». При смене события сохранять черновики и останавливать предпросмотр.
+
+Расположение версии по образцу Mail Ticker. В нижней панели под верхним разделителем слева отдельной строкой «Версия …» (Segoe UI 9 pt), под ней «Сбросить…», справа в строке кнопок «Отмена» и «Сохранить». Версия остаётся видимой при смене вкладки и прокрутке.
