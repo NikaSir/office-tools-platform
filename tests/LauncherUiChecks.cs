@@ -267,6 +267,7 @@ namespace OfficeTools {
                         if(!SystemInformation.HighContrast){
                             var strip=Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip");
                             Check(tabs.DisplayRectangle==tabs.ClientRectangle,"Settings contains a native tab frame");
+                            Check(strip.Font.SizeInPoints == 12f, "Settings tab font must be readable");
                             CheckFlatTabs(strip,1);
                             strip.Controls.OfType<NikaSSettingsTabStrip.TabButton>().ElementAt(2).PerformClick();Pump();
                             Check(tabs.SelectedIndex==2,"Flat tab click does not switch settings");
