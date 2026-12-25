@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace OfficeTools {
     internal static class DialogChrome {
         internal static Label VersionLabel(string name="DialogVersion",bool inset=true){
-            var label=new Label{Name=name,Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Dock=DockStyle.Fill,Margin=Padding.Empty,Padding=inset?new Padding(18,8,18,3):new Padding(0,8,0,3),TextAlign=ContentAlignment.MiddleLeft};
+            var label=new Label{Name=name,Text="Версия "+Brand.Version,ForeColor=NikaSColors.Secondary,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,2,0,0),Padding=inset?new Padding(18,6,18,3):new Padding(0,6,0,3),TextAlign=ContentAlignment.MiddleLeft};
             var font=new Font("Segoe UI",9f,FontStyle.Regular,GraphicsUnit.Point);label.Font=font;label.Disposed+=(s,e)=>font.Dispose();return label;
         }
         internal static TableLayoutPanel Footer(Button ok,Button cancel,Button reset=null){

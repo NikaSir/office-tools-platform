@@ -75,7 +75,7 @@ namespace OfficeTools {
             var footer=Find<Panel>(form,"DialogFooter");
             var version=Find<Label>(form,"DialogVersion");var bar=Find<Panel>(form,"DialogCommandBar");
             Check(form.Font.SizeInPoints==11f&&version.Font.SizeInPoints==9f,"Fonts must match Mail Ticker");
-            Check(version.Text=="Версия "+Brand.Version&&version.Parent==footer&&version.Padding.Top>0&&version.Bottom<=bar.Top&&version.PreferredSize.Width<=version.Width,"Version must fit below divider and above controls");
+            Check(version.Text=="Версия "+Brand.Version&&version.Parent==footer&&version.Top>0&&version.Bottom<=bar.Top&&version.PreferredSize.Width<=version.Width,"Version must fit below divider and above controls");
             Check(footer.ClientRectangle.Contains(bar.Bounds)&&footer.ClientRectangle.Contains(version.Bounds),"Footer is clipped");
             Check(form.Controls.Find("ResetSettings",true).Length==(reset?1:0),"Reset command must exist only in settings");
         }
@@ -162,14 +162,14 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.2-beta004-");
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.2-beta005-");
                     Check(form.Controls.Find("ExtensionsButton",true).Length==0,"Extensions outside settings");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
                         Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
-                        Check(Brand.Version=="0.1.2-beta004","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.2-beta005","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         Check(extensions.Controls.Find("ApproveTreePackage",true).Length==0,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
