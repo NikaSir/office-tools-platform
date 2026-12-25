@@ -93,27 +93,33 @@ namespace OfficeTools {
             body.Controls.Add(top,0,0);
             members.Dock=DockStyle.Fill;members.Margin=new Padding(0,0,0,10);members.AccessibleName="Приложения выбранного профиля";members.HorizontalScrollbar=true;
             body.Controls.Add(members,0,1);
-            var bottom=Section("ProfileStartupBlock");
+            var bottom=Section("ProfileHint");
             var hint=new Label{Text="Приложение может входить в несколько профилей. Ярлыки LNK исключены.",AutoSize=true,Margin=new Padding(0,0,0,12)};
             Row(bottom,hint);
-            Row(bottom,Heading("Автозапуск"));
-            Row(bottom,new Label{Text="Профиль при обычном запуске Launcher",AutoSize=true,Margin=new Padding(0,0,0,4)});
-            launchSelector.Dock=DockStyle.Top;launchSelector.Margin=new Padding(0,0,0,9);launchSelector.AccessibleName="Профиль запуска Launcher";Row(bottom,launchSelector);
-            startup.Checked=start;startup.Margin=new Padding(0,0,0,9);Row(bottom,startup);
-            Row(bottom,new Label{Text="Профиль при входе в Windows",AutoSize=true,Margin=new Padding(0,0,0,4)});
-            autoSelector.Dock=DockStyle.Top;autoSelector.Margin=new Padding(0,0,0,7);autoSelector.AccessibleName="Профиль автозапуска";Row(bottom,autoSelector);
-            startupStatus.Margin=new Padding(0,0,0,2);Row(bottom,startupStatus);
+            var startupPanel=Section("ProfileStartupBlock");
+            startupPanel.Padding=new Padding(24,16,24,18);
+            Row(startupPanel,Heading("Запуск Launcher"));
+            Row(startupPanel,new Label{Text="Профиль при обычном запуске Launcher",AutoSize=true,Margin=new Padding(0,0,0,4)});
+            launchSelector.Dock=DockStyle.Top;launchSelector.Margin=new Padding(0,0,0,9);launchSelector.AccessibleName="Профиль запуска Launcher";Row(startupPanel,launchSelector);
+            Row(startupPanel,Heading("Вход в Windows"));
+            startup.Checked=start;startup.Margin=new Padding(0,0,0,9);Row(startupPanel,startup);
+            Row(startupPanel,new Label{Text="Профиль при входе в Windows",AutoSize=true,Margin=new Padding(0,0,0,4)});
+            autoSelector.Dock=DockStyle.Top;autoSelector.Margin=new Padding(0,0,0,7);autoSelector.AccessibleName="Профиль автозапуска";Row(startupPanel,autoSelector);
+            startupStatus.Margin=new Padding(0,0,0,2);Row(startupPanel,startupStatus);
             body.Controls.Add(bottom,0,2);viewport.Controls.Add(body);
             var cancel=new NikaSSettingsButton{Name="CancelSettings",Text="Отмена",DialogResult=DialogResult.Cancel};
             cancel.Click+=(s,e)=>Close();
             var ok=new NikaSSettingsButton{Name="SaveProfiles",Text="Сохранить"};
             
             var general=new TabPage("Общие"){BackColor=Color.White};
-            var profiles=new TabPage("Профили и автозапуск"){BackColor=Color.White};
+            var profiles=new TabPage("Профили"){BackColor=Color.White};
+            var autostart=new TabPage("Автозапуск"){BackColor=Color.White,AutoScroll=true};
+            autostart.Controls.Add(startupPanel);
+            startupPanel.SizeChanged+=(s,e)=>startupStatus.MaximumSize=new Size(Math.Max(1,startupPanel.ClientSize.Width-startupPanel.Padding.Horizontal-4),0);
             var outlook=new TabPage("Outlook"){BackColor=Color.White};
             var components=new TabPage("Компоненты"){BackColor=Color.White};
             var extensions=new TabPage("Расширения"){BackColor=Color.White};
-            tabs.TabPages.AddRange(new[]{general,profiles,outlook,components,extensions});
+            tabs.TabPages.AddRange(new[]{general,profiles,autostart,outlook,components,extensions});
             var info=InfoPage(extensions,"Расширения Office","Проверка состояния, установка, обновление и удаление расширений Outlook, Word и Проводника.");
             info.Name="ExtensionInfo";
             var manageExtensions=new NikaSSettingsButton{Name="ExtensionsButton",Text="Управление расширениями…",AutoSize=true,Enabled=openExtensions!=null,Margin=new Padding(0,16,0,0)};
@@ -230,14 +236,14 @@ namespace OfficeTools {
                 catch(Exception){status="Не удалось проверить Desktop Runtime";}
                 if(!IsDisposed&&!Disposing)runtimeInfo.Text="Launcher использует .NET Framework 4.8.\n\n"+status+"\n\nПолный Portable включает локальную среду выполнения.";
             }
-            tabs.SelectedIndex=Math.Max(0,Math.Min(4,initialTab));
+            tabs.SelectedIndex=Math.Max(0,Math.Min(tabs.TabCount-1,initialTab));
             tabs.SelectedIndexChanged+=async(s,e)=>{
                 if(!Visible)return;
-                if(tabs.SelectedIndex==2)await CheckOutlook();
-                else if(tabs.SelectedIndex==3)await CheckRuntime();
+                if(tabs.SelectedTab==outlook)await CheckOutlook();
+                else if(tabs.SelectedTab==components)await CheckRuntime();
             };
             Shown+=async(s,e)=>{
-                bool runtimeFirst=tabs.SelectedIndex==3;
+                bool runtimeFirst=tabs.SelectedTab==components;
                 var first=runtimeFirst?CheckRuntime():CheckOutlook();
                 await Task.Yield();if(IsDisposed||Disposing)return;
                 var second=runtimeFirst?CheckOutlook():CheckRuntime();
@@ -248,17 +254,17 @@ namespace OfficeTools {
             var tabStrip=new NikaSSettingsTabStrip(tabs){Name="SettingsTabStrip",Visible=tabs.Styled};
             var reset=new NikaSSettingsButton{Name="ResetSettings",Text="Сбросить…",AutoSize=true};
             var resetMenu=new ContextMenuStrip{Font=Font};
-            void RestoreSection(int section){
-                if(section==0){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
-                else if(section==1){startup.Checked=false;draft.AutoStartProfileId=null;draft.LaunchProfileId=null;RebuildAuto();}
-                else if(section==2){mainWindow.SelectedIndex=1;manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
+            void RestoreSection(TabPage section){
+                if(section==general){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
+                else if(section==autostart){startup.Checked=false;draft.AutoStartProfileId=null;draft.LaunchProfileId=null;RebuildAuto();}
+                else if(section==outlook){mainWindow.SelectedIndex=1;manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
             }
-            var resetTab=resetMenu.Items.Add("Эту вкладку",null,(s,e)=>RestoreSection(tabs.SelectedIndex));
+            var resetTab=resetMenu.Items.Add("Эту вкладку",null,(s,e)=>RestoreSection(tabs.SelectedTab));
             resetMenu.Items.Add("Все настройки…",null,(s,e)=>{
                 if(MessageBox.Show(this,"Вернуть настройки оформления, запуска, анимации и Outlook к исходным значениям? Каталог, профили и состав профилей сохранятся. Изменения вступят в силу только после сохранения.","Сброс настроек",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
-                for(int i=0;i<3;i++)RestoreSection(i);
+                RestoreSection(general);RestoreSection(autostart);RestoreSection(outlook);
             });
-            resetMenu.Opening+=(s,e)=>resetTab.Enabled=tabs.SelectedIndex<3;
+            resetMenu.Opening+=(s,e)=>resetTab.Enabled=tabs.SelectedTab==general||tabs.SelectedTab==autostart||tabs.SelectedTab==outlook;
             reset.ContextMenuStrip=resetMenu;reset.Disposed+=(s,e)=>resetMenu.Dispose();
             reset.Click+=(s,e)=>resetMenu.Show(reset,Point.Empty,ToolStripDropDownDirection.AboveRight);
             Controls.Add(tabs);Controls.Add(DialogChrome.Footer(ok,cancel,reset));Controls.Add(tabStrip);CancelButton=cancel;AcceptButton=ok;
@@ -267,7 +273,7 @@ namespace OfficeTools {
                 if(sizing||viewport.ClientSize.Width<=0)return;sizing=true;
                 try{
                     int width=Math.Max(1,viewport.ClientSize.Width-body.Padding.Horizontal-4);
-                    hint.MaximumSize=new Size(width,0);startupStatus.MaximumSize=new Size(width,0);
+                    hint.MaximumSize=new Size(width,0);
                     var proposed=new Size(width,0);
                     int min=top.GetPreferredSize(proposed).Height+bottom.GetPreferredSize(proposed).Height+body.Padding.Vertical+members.Margin.Vertical+(int)Math.Round(110*DeviceDpi/96f)+8;
                     int height=Math.Max(viewport.ClientSize.Height,min);
@@ -294,7 +300,7 @@ namespace OfficeTools {
             InitializeNikaSChrome();SetAppearance(draft.Appearance,draft.ColorMode);
             if(remember)RememberPlacement("profiles-window.txt");
         }
-        internal void SelectSection(int index){tabs.SelectedIndex=Math.Max(0,Math.Min(4,index));}
+        internal void SelectSection(int index){tabs.SelectedIndex=Math.Max(0,Math.Min(tabs.TabCount-1,index));}
         static Label InfoPage(TabPage page,string heading,string value){
             var panel=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,Padding=new Padding(24,16,24,18)};
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
