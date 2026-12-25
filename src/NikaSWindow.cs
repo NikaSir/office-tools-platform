@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -7,7 +8,7 @@ using System.Windows.Forms;
 
 namespace OfficeTools
 {
-    internal class NikaSWindow : Form
+    internal class NikaSWindow : Form, ILauncherAppearance
     {
         private const int ResizeInset = 6;
         private const int CornerGripSize = 16;
@@ -40,10 +41,46 @@ namespace OfficeTools
         private Control header;
         private readonly HeaderUnderlay headerUnderlay = new HeaderUnderlay { Name = "NikaSHeaderUnderlay", Visible = false, TabStop = false };
         private CornerResizeGrip resizeGrip;
-        private NikaSSettingsButton closeButton;
+        private CaptionButton closeButton;
         private CaptionButton minimizeButton;
         private CaptionButton maximizeButton;
         private bool chromeStyled;
+        private string appearanceStyle, appearanceMode;
+        private bool themeSubscribed;
+        public bool ThemeClassic {get;private set;}
+        public bool ThemeDark {get;private set;}
+        internal Color ThemeBorder => ThemeDark ? DarkColors.Border : NikaSColors.Border;
+
+        internal void SetAppearance(string style,string mode) {
+            appearanceStyle=style;appearanceMode=mode;RefreshAppearance();
+        }
+        protected void ApplyLauncherAppearance() {
+            SetAppearance(LauncherAppearance.Style,LauncherAppearance.Mode);
+        }
+        private void RefreshAppearance() {
+            if(header==null||appearanceStyle==null||IsDisposed||Disposing)return;
+            ThemeClassic=appearanceStyle=="Classic"||SystemInformation.HighContrast;
+            ThemeDark=LauncherAppearance.IsDark(appearanceMode);
+            bool palette=!SystemInformation.HighContrast&&(!ThemeClassic||ThemeDark);
+            SuspendLayout();
+            try {
+                BackColor=palette?(ThemeDark?DarkColors.Surface:NikaSColors.Surface):SystemColors.Control;
+                ForeColor=palette?(ThemeDark?DarkColors.Ink:NikaSColors.Ink):SystemColors.ControlText;
+                foreach(Control child in Controls)
+                    if(child!=header&&child!=headerUnderlay&&child!=resizeGrip)Brand.ApplyTheme(child,ThemeClassic,ThemeDark);
+                ApplyNikaSChrome(!ThemeClassic,ThemeDark,ThemeBorder);
+                OnAppearanceApplied();
+            }finally{ResumeLayout(true);Invalidate(true);}
+        }
+        protected virtual void OnAppearanceApplied(){}
+        private void UserPreferenceChanged(object sender,Microsoft.Win32.UserPreferenceChangedEventArgs args){
+            if(!IsHandleCreated||IsDisposed||Disposing)return;
+            try{BeginInvoke((Action)(()=>{if(!IsDisposed&&!Disposing)RefreshAppearance();}));}
+            catch(InvalidOperationException){}
+        }
+        protected override void OnSystemColorsChanged(EventArgs args){
+            base.OnSystemColorsChanged(args);if(appearanceStyle!=null)RefreshAppearance();
+        }
         private bool chromeDark;
         private bool chromeMaximized;
         private Color chromeBorder;
@@ -52,6 +89,126 @@ namespace OfficeTools
         private Screen initialScreen;
         private bool rememberPlacement;
         private int normalDpi;
+        private bool presentationPending, presentationAnimate;
+        private int presentationEpoch, presentationCount, presentationDurationMs;
+        private Timer presentationTimer;
+        private readonly Stopwatch presentationClock = new Stopwatch();
+        internal bool IsPresentationPending => presentationPending;
+        internal int PresentationCount => presentationCount;
+
+        // Prepare the actual WinForms window at zero opacity. No data fetches are awaited:
+        // only native child handles, layout and the first paint belong to presentation.
+        internal void PreparePresentation(bool animate, int durationMs = Catalog.DefaultAnimationDurationMs)
+        {
+            if (Visible || IsDisposed || Disposing) return;
+            CancelPresentation(false);
+            presentationEpoch++;
+            presentationCount++;
+            presentationDurationMs = Math.Max(Catalog.MinAnimationDurationMs, Math.Min(Catalog.MaxAnimationDurationMs, durationMs));
+            presentationAnimate = animate && !SystemInformation.HighContrast && SystemInformation.IsMenuAnimationEnabled;
+            presentationPending = TryOpacity(0);
+        }
+
+        internal void ShowPrepared(bool animate, int durationMs = Catalog.DefaultAnimationDurationMs)
+        {
+            if (Visible || IsDisposed || Disposing) return;
+            PreparePresentation(animate, durationMs);
+            try { Show(); }
+            catch { CancelPresentation(true); throw; }
+        }
+
+        private bool TryOpacity(double value)
+        {
+            try
+            {
+                if (Math.Abs(Opacity - value) > 0.0001) Opacity = value;
+                return true;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is ArgumentException || ex is InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        protected override void OnVisibleChanged(EventArgs args)
+        {
+            base.OnVisibleChanged(args);
+            if (IsDisposed || Disposing) return;
+            if (!Visible)
+            {
+                if (presentationPending) CancelPresentation(true);
+                return;
+            }
+            if (!presentationPending) return;
+            int epoch = presentationEpoch;
+            try { BeginInvoke((Action)(() => PrepareFrame(epoch))); }
+            catch (InvalidOperationException) { CancelPresentation(true); }
+        }
+
+        private bool CurrentPresentation(int epoch) => presentationPending && epoch == presentationEpoch && Visible && !IsDisposed && !Disposing;
+
+        private static void LayoutVisibleTree(Control control)
+        {
+            if (!control.Visible || control.IsDisposed || control.Disposing) return;
+            control.CreateControl();
+            if (control.HasChildren)
+            {
+                control.PerformLayout();
+                foreach (Control child in control.Controls.Cast<Control>().ToArray()) LayoutVisibleTree(child);
+            }
+        }
+
+        private void PrepareFrame(int epoch)
+        {
+            if (!CurrentPresentation(epoch)) return;
+            try
+            {
+                LayoutVisibleTree(this);
+                Refresh(); // invalidate and synchronously paint including children, while transparent
+                // Wait one posted UI turn after Shown/layout/paint, not after background probes.
+                BeginInvoke((Action)(() => PresentFrame(epoch)));
+            }
+            catch (Exception ex) { Debug.WriteLine("Prepared presentation fallback: "+ex.Message); CancelPresentation(true); }
+        }
+
+        private void PresentFrame(int epoch)
+        {
+            if (!CurrentPresentation(epoch)) return;
+            if (!presentationAnimate)
+            {
+                CancelPresentation(true);
+                return;
+            }
+            if (presentationTimer == null)
+            {
+                presentationTimer = new Timer { Interval = 15 };
+                presentationTimer.Tick += (s,e) => PresentStep();
+            }
+            presentationClock.Restart();
+            presentationTimer.Start();
+        }
+
+        private void PresentStep()
+        {
+            if (!presentationPending || !Visible || IsDisposed || Disposing)
+            {
+                CancelPresentation(true);
+                return;
+            }
+            // Short, time-based fade. A blocked UI thread finishes immediately on the next tick.
+            double progress = Math.Min(1.0, presentationClock.Elapsed.TotalMilliseconds / presentationDurationMs);
+            double alpha = 1.0 - (1.0 - progress) * (1.0 - progress);
+            if (progress >= 1.0 || !TryOpacity(alpha)) CancelPresentation(true);
+        }
+
+        private void CancelPresentation(bool restore)
+        {
+            presentationEpoch++;
+            presentationTimer?.Stop();
+            presentationClock?.Reset();
+            presentationPending = false;
+            if (restore && !IsDisposed && !Disposing) TryOpacity(1);
+        }
 
         protected void InitializeNikaSChrome()
         {
@@ -113,7 +270,12 @@ namespace OfficeTools
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
+                CancelPresentation(false);
+                presentationTimer?.Dispose();
+                presentationTimer = null;
                 SavePlacement(final: true);
+            }
             base.Dispose(disposing);
         }
 
@@ -193,17 +355,8 @@ namespace OfficeTools
             }
             if (ControlBox)
             {
-                closeButton = new NikaSSettingsButton
-                {
-                    Text = "×",
-                    AccessibleName = "Закрыть",
-                    Kind = NikaSSettingsButtonKind.Close,
-                    Styled = true,
-                    CausesValidation = false,
-                    Anchor = AnchorStyles.Right,
-                    Size = new Size(34, 34),
-                    Margin = Padding.Empty
-                };
+                closeButton = new CaptionButton("Закрыть", minimize: false, close: true)
+                    { Name = "NikaSCaptionClose" };
                 closeButton.Click += delegate { Close(); };
                 titleBar.Controls.Add(closeButton, buttonColumn, 0);
             }
@@ -244,8 +397,14 @@ namespace OfficeTools
         protected override void OnHandleCreated(EventArgs args)
         {
             base.OnHandleCreated(args);
+            if(!themeSubscribed){Microsoft.Win32.SystemEvents.UserPreferenceChanged+=UserPreferenceChanged;themeSubscribed=true;}
             if (chromeStyled || chromeDark)
                 UpdateFrame();
+        }
+
+        protected override void OnHandleDestroyed(EventArgs args){
+            if(themeSubscribed){Microsoft.Win32.SystemEvents.UserPreferenceChanged-=UserPreferenceChanged;themeSubscribed=false;}
+            base.OnHandleDestroyed(args);
         }
 
         protected override void OnDpiChanged(DpiChangedEventArgs args)
@@ -376,14 +535,16 @@ namespace OfficeTools
             private const int WmLeftButtonDoubleClick = 0x0203;
 
             private readonly bool minimize;
+            private readonly bool close;
             private bool restore;
             private bool hovered;
             private bool mousePressed;
             private bool dark;
 
-            internal CaptionButton(string name, bool minimize)
+            internal CaptionButton(string name, bool minimize, bool close = false)
             {
                 this.minimize = minimize;
+                this.close = close;
                 AccessibleName = name;
                 Anchor = AnchorStyles.Right;
                 CausesValidation = false;
@@ -464,7 +625,7 @@ namespace OfficeTools
                 float scale = DeviceDpi / 96f;
                 if ((hovered || mousePressed) && Enabled)
                 {
-                    Color fill = dark ? DarkColors.Selected : NikaSColors.Selected;
+                    Color fill = close ? (dark ? Color.FromArgb(0x51, 0x28, 0x2A) : Color.FromArgb(0xFC, 0xE8, 0xE8)) : dark ? DarkColors.Selected : NikaSColors.Selected;
                     using (var shape = NikaSSettingsGeometry.Rounded(ClientRectangle, 7 * scale))
                     using (var brush = new SolidBrush(fill))
                         graphics.FillPath(brush, shape);
@@ -476,7 +637,12 @@ namespace OfficeTools
                     dark ? DarkColors.Secondary : SystemColors.GrayText;
                 using (var pen = new Pen(ink, 1.25f * scale))
                 {
-                    if (minimize)
+                    if (close)
+                    {
+                        graphics.DrawLine(pen, x - 5 * scale, y - 5 * scale, x + 5 * scale, y + 5 * scale);
+                        graphics.DrawLine(pen, x - 5 * scale, y + 5 * scale, x + 5 * scale, y - 5 * scale);
+                    }
+                    else if (minimize)
                         graphics.DrawLine(pen, x - 5 * scale, y + 3 * scale, x + 5 * scale, y + 3 * scale);
                     else if (restore)
                     {

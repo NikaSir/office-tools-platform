@@ -4,15 +4,137 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 
 class CatalogChecks {
  static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
  static void Reject(Action action){try{action();}catch(InvalidDataException){return;}throw new Exception("Expected rejection.");}
  static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--lifecycle-test"){
+   string token=Environment.GetEnvironmentVariable(ToolLifecycle.EnvironmentName);
+   using(var ready=EventWaitHandle.OpenExisting(ToolLifecycle.Prefix+token+".Ready"))
+   using(var stop=EventWaitHandle.OpenExisting(ToolLifecycle.Prefix+token+".Stop")){
+    Thread.Sleep(400);ready.Set();return stop.WaitOne(15000)?0:2;
+   }
+  }
   var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
   try{
+   string lifecycleExe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+   var channel=new ToolLifecycle();
+   var childStart=new ProcessStartInfo(lifecycleExe,"--lifecycle-test"){UseShellExecute=false,CreateNoWindow=true};
+   childStart.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
+   using(var child=OwnedTool.Capture(Process.Start(childStart),lifecycleExe,"Lifecycle test",channel)){
+     var wait=typeof(OutlookManager).GetMethod("WaitForClients",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+     Check(wait!=null,"Outlook profile must wait for service readiness");
+     Check(child!=null&&(bool)wait.Invoke(null,new object[]{new[]{child},new[]{lifecycleExe},3000}),"Delayed client readiness must be awaited");
+     Check(!(bool)wait.Invoke(null,new object[]{new[]{child},new[]{lifecycleExe+".missing"},100}),"Unknown client must not confirm readiness");
+     Check(child.RequestClose(),"Hidden process must confirm lifecycle shutdown");
+   }
+   var arrange=typeof(OutlookManager).GetMethod("OrderProfile",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+   Check(arrange!=null,"Managed profile must arrange Outlook after required clients");
+   var entryOutlook=new Entry{Kind="external-exe",Target=@"C:\Office\OUTLOOK.EXE"};
+   var orderAgenda=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeAgenda.exe"};
+   var orderTicker=new Entry{Kind="external-exe",Target=@"C:\Tools\OfficeMailTicker.exe"};
+   var arranged=(Entry[])arrange.Invoke(null,new object[]{new[]{entryOutlook,orderAgenda,orderTicker,entryOutlook}});
+   Check(arranged.SequenceEqual(new[]{orderAgenda,orderTicker,entryOutlook}),"Outlook must be last while preserving client order");
+   using(var gate=OutlookAccess.Enter("test",100)){
+     bool busy=false;var thread=new System.Threading.Thread(()=>{try{using(OutlookAccess.Enter("test other",100)){} }catch(TimeoutException){busy=true;}});
+     thread.Start();thread.Join();Check(busy,"Outlook access gate excludes other threads");
+   }
+   using(OutlookAccess.Enter("test released",100)){}
+   var crashLoop=new OutlookRetryPolicy(true);var crashTime=DateTime.UtcNow;
+   Check(crashLoop.ShouldLaunch(false,true,false,false,crashTime),"First attempt");
+   crashLoop.ShouldLaunch(true,true,false,false,crashTime.AddSeconds(1));
+   Check(crashLoop.ShouldLaunch(false,true,true,false,crashTime.AddSeconds(15)),"Second attempt");
+   crashLoop.ShouldLaunch(true,true,false,false,crashTime.AddSeconds(16));
+   Check(crashLoop.ShouldLaunch(false,true,true,false,crashTime.AddSeconds(45)),"Third attempt");
+   crashLoop.ShouldLaunch(true,true,false,false,crashTime.AddSeconds(46));
+   Check(!crashLoop.ShouldLaunch(false,true,true,false,crashTime.AddMinutes(3)),"Rapid crashes exhaust retries");
+   var policy=new OutlookRetryPolicy(true);var now=DateTime.UtcNow;
+   Check(policy.ShouldLaunch(false,false,false,false,now)&&!policy.ShouldLaunch(false,false,false,false,now.AddSeconds(1)),"Outlook startup and backoff");
+   Check(!policy.ShouldLaunch(true,true,false,false,now.AddSeconds(2))&&!policy.ShouldLaunch(false,true,false,false,now.AddSeconds(3)),"Brief start must not reset retry limit");
+   Check(policy.ShouldLaunch(false,true,false,false,now.AddSeconds(15)),"Hold after backoff");
+   Check(!policy.ShouldLaunch(false,true,false,true,now.AddMinutes(2)),"Outlook pause");
+   Check(policy.WaitingStatus(now.AddSeconds(16)).Contains("повтор"),"Retry diagnostic must show countdown");
+   Check(OutlookRetryPolicy.ConfirmedCrash(unchecked((int)0xc0000005))&&!OutlookRetryPolicy.ConfirmedCrash(1)&&!OutlookRetryPolicy.ConfirmedCrash(0),"Crash must be confirmed");
    var layout=Path.Combine(Path.GetDirectoryName(path),"Office Tools");
    Layout.Ensure(layout);
+   Check(OfficeExtensions.Classify(0,true,false)==ExtensionState.NotRegistered,"Absent extension");
+   Check(OfficeExtensions.Classify(3,true,true)==ExtensionState.Current,"Verified registration");
+   Check(OfficeExtensions.Classify(3,true,false)==ExtensionState.OtherOwned,"Owned older/unknown registration");
+   Check(OfficeExtensions.Classify(2,true,true)==ExtensionState.Unknown&&OfficeExtensions.Classify(3,false,true)==ExtensionState.Unknown,"Partial or foreign registration must be blocked");
+   Check(OfficeExtensions.ParseStatus(0,"current\nload-disabled")==ExtensionState.Current&&OfficeExtensions.ParseStatus(1,"current")==ExtensionState.Unknown,"Setup status parsing");
+   var recovery=new ExtensionInfo{State=ExtensionState.NeedsRecovery,PackageReady=true};
+   Check(recovery.Can(ExtensionAction.Recover)&&!recovery.Can(ExtensionAction.Install)&&!recovery.Can(ExtensionAction.Remove),"Only explicit recovery is allowed");
+   var info=new ExtensionInfo{State=ExtensionState.NotRegistered,PackageReady=true};
+   Check(info.Can(ExtensionAction.Install)&&!info.Can(ExtensionAction.Update)&&!info.Can(ExtensionAction.Remove),"Install policy");
+   info.State=ExtensionState.Current;Check(!info.Can(ExtensionAction.Install)&&info.Can(ExtensionAction.Update)&&info.Can(ExtensionAction.Remove),"Current policy");
+   info.AppRunning=true;Check(!info.Can(ExtensionAction.Update)&&!info.Can(ExtensionAction.Remove),"Running Office blocks changes");
+   info.AppRunning=false;info.PackageReady=false;Check(!info.Can(ExtensionAction.Update),"Missing package blocks changes");
+   info.PackageReady=true;info.State=ExtensionState.Unknown;Check(!info.Can(ExtensionAction.Remove),"Foreign registration blocked");
+   foreach(var spec in OfficeExtensions.Specs){
+     var installer=spec.InstallerPath(layout);Directory.CreateDirectory(Path.GetDirectoryName(installer));File.WriteAllText(installer,"untrusted installer");
+     Check(!OfficeExtensions.Inspect(layout,spec).PackageReady,"Modified package must be rejected");
+     File.Delete(installer);
+   }
+   Check(OfficeExtensions.ResultText(2).Contains("отменена")&&OfficeExtensions.ResultText(3).Contains("замечаниями"),"Outcome codes");
+   info.TreeConflict=true;info.State=ExtensionState.NotRegistered;
+   Check(!info.Can(ExtensionAction.Install),"Unified Outlook migration blocked by separate tree");
+   info.State=ExtensionState.Current;Check(!info.Can(ExtensionAction.Update)&&info.Can(ExtensionAction.Remove),
+       "Conflict permits removing the unified add-in, not replacing the separate tree");
+   var tree=new ConversationInfo{PackageReady=true,State=ConversationState.Absent};
+   Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Tree cannot enable a separate add-in when unified host is not verified");
+   tree.State=ConversationState.Current;
+   Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Install),"No normal tree actions in Launcher");
+   tree.AppRunning=true;Check(!tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Update),"Running app gate");
+   tree.AppRunning=false;tree.State=ConversationState.Conflict;
+   Check(!tree.Can(ExtensionAction.Install)&&!tree.Can(ExtensionAction.Remove),"Conflict denies changes");
+   tree.Legacy=true;tree.State=ConversationState.OtherOwned;
+   Check(!tree.Can(ExtensionAction.Update)&&tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Install),"Old standalone tree can only be removed");
+   tree.PackageReady=false;
+   Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.1")&&OutlookManager.CompatibleAgendaVersion("0.1.1+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta015")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta015+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta015-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta014-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta005")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta005+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta005-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta006-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta007")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta008-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta009-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta010-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta011-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta012-custom")&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta013")&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta004+"+new string('a',40))&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
+       OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('a',64))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta001+"+new string('a',40))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002-custom")&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
+       !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.56")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta018")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56-beta018-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
+       ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
+       ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,
+       "Versioned status exit-code contract");
+   using(var exe=new MemoryStream(new byte[]{1,2,3}))
+   using(var dll=new MemoryStream(new byte[]{4,5,6}))
+   using(var config=new MemoryStream(new byte[]{7,8,9}))
+   using(var manifest=new MemoryStream()){
+       manifest.Write(System.Text.Encoding.ASCII.GetBytes("OMTSEC01"),0,8);
+       using(var sha=System.Security.Cryptography.SHA256.Create()){
+           foreach(var stream in new[]{exe,dll,config}){var hash=sha.ComputeHash(stream);manifest.Write(hash,0,hash.Length);}
+       }
+       manifest.Write(new byte[384],0,384);manifest.Position=0;
+       string pin=OfficeExtensions.Hash(manifest);
+       Check(ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Pinned manifest and three exact file hashes");
+       Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,new string('0',64))&&
+           !ConversationExtension.MatchManifest(manifest,exe,dll,config,""),"Missing or wrong trusted digest rejected");
+       exe.Position=0;exe.WriteByte(9);
+       Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Payload tampering rejected");
+       exe.Position=0;exe.WriteByte(1);manifest.Position=487;manifest.WriteByte(1);
+       Check(!ConversationExtension.MatchManifest(manifest,exe,dll,config,pin),"Manifest tampering rejected");
+   }
+   Check(!ConversationExtension.Inspect(layout).PackageReady,"Missing verified package, no subprocess");
+   var explorer=new ExplorerInfo{Known=true,Supported=true,SignedCandidate=false};
+   Check(!explorer.Can(ExtensionAction.Install),"Unsigned MSIX blocked");
+   explorer.SignedCandidate=true;Check(explorer.Can(ExtensionAction.Install),"Verified candidate install policy");
+   explorer.Installed=true;explorer.CanRemove=true;explorer.InstalledVersion=ExplorerExtension.PackageVersion;
+   Check(explorer.Can(ExtensionAction.Remove)&&!explorer.Can(ExtensionAction.Update),"Same MSIX version not offered as update");
+   explorer.SignedCandidate=false;Check(explorer.Can(ExtensionAction.Remove),"Removal independent of installer");
+   explorer.CanRemove=false;Check(!explorer.Can(ExtensionAction.Remove),"Foreign publisher blocked");
    var marker=Path.Combine(layout,"Config","Launcher","keep.txt");File.WriteAllText(marker,"keep");
    Layout.Ensure(layout);
    Check(Layout.Directories.All(d=>Directory.Exists(Path.Combine(layout,d)))&&File.ReadAllText(marker)=="keep","Idempotent layout");
@@ -66,11 +188,17 @@ class CatalogChecks {
    Store.Save(v1,migrated);var saved=Store.Load(v1);
    Check(saved.Profiles.Count==2&&saved.LaunchEntries(next.Id).Single().Id==a.Id&&saved.AutoStartProfileId==next.Id,"Multiple profiles roundtrip");
    Check(saved.StartupProfile(true,true)==next.Id&&saved.StartupProfile(false,true)==null&&saved.StartupProfile(true,false)==null,"Startup launches only selected profile when enabled");
+   Check(!saved.CloseToolsOnExit&&!saved.AnimateWindows&&saved.LaunchProfileId==null&&saved.AnimationDurationMs==300,"Legacy settings must be opt-in");
+   saved.LaunchProfileId=next.Id;saved.CloseToolsOnExit=true;saved.AnimateWindows=true;saved.AnimationDurationMs=650;saved.ManageOutlook=true;saved.StartOutlook=true;saved.HoldOutlook=true;Store.Save(v1,saved);saved=Store.Load(v1);
+   Check(saved.CloseToolsOnExit&&saved.StartupProfile(false,false)==next.Id&&saved.StartupProfile(true,false)==null,"Independent manual startup and close opt-in roundtrip");
+   Check(saved.Copy().LaunchProfileId==next.Id&&saved.Copy().CloseToolsOnExit&&saved.Copy().AnimateWindows&&saved.AnimateWindows&&saved.AnimationDurationMs==650&&saved.Copy().AnimationDurationMs==650&&saved.ManageOutlook&&saved.StartOutlook&&saved.HoldOutlook&&saved.Copy().ManageOutlook&&!saved.CloseOutlook,"Copied catalog lost lifecycle or animation settings");
+   saved.AnimationDurationMs=1001;Reject(()=>Store.ValidateCatalog(saved));saved.AnimationDurationMs=650;
+    Check(!OwnedTool.Eligible(Store.Root,new Entry{Category="MSOffice",Target="C:/OUTLOOK.EXE"},"C:/OUTLOOK.EXE"),"Outlook must not be managed");
    saved.Profiles[1].EntryIds.Clear();Check(saved.StartupProfile(true,true)==null,"Empty startup profile is ignored");saved.Profiles[1].EntryIds.Add(a.Id);
    Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Original migration backup");
    saved.Profiles[1].Name="рабочий";Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].Name="Документы";
    saved.Profiles[1].EntryIds.Add(Guid.NewGuid().ToString("N"));Reject(()=>Store.ValidateCatalog(saved));saved.Profiles[1].EntryIds.RemoveAt(1);
-   saved.Profiles.RemoveAt(1);Reject(()=>Store.ValidateCatalog(saved));saved.AutoStartProfileId=null;Store.Save(v1,saved);
+   saved.Profiles.RemoveAt(1);Reject(()=>Store.ValidateCatalog(saved));saved.AutoStartProfileId=null;saved.LaunchProfileId=null;Store.Save(v1,saved);
    Check(File.ReadAllBytes(v1+".v1.bak").SequenceEqual(original),"Migration backup survives later saves");
    var install=Path.Combine(Path.GetDirectoryName(path),"Office16");Directory.CreateDirectory(install);
    File.WriteAllText(Path.Combine(install,"WINWORD.EXE"),"fixture");File.WriteAllText(Path.Combine(install,"EXCEL.EXE"),"fixture");
@@ -80,10 +208,25 @@ class CatalogChecks {
    Check(OfficeDiscovery.FindNew(layout,office,fake).Count==0,"MSOffice deduplication");
    Check(OfficeDiscovery.FindNew(layout,new[]{office[0]},fake).Count==1,"MSOffice retains manually added targets");
    // Simulate an existing beta010 catalog without the optional preset marker.
-   var oldCatalog=new Catalog{SeededPresets=null};
+   Check(new Catalog().ColorMode=="System","New catalog follows system");
+   Check(new Catalog().MaximizeOutlookOnOpen,"Manual Outlook defaults to maximized");
+   Check(OutlookLifecycle.StartupWindowStyle(false,true,true)==System.Diagnostics.ProcessWindowStyle.Minimized&&
+       OutlookLifecycle.StartupWindowStyle(true,true,true)==System.Diagnostics.ProcessWindowStyle.Maximized&&
+       OutlookLifecycle.StartupWindowStyle(true,true,false)==System.Diagnostics.ProcessWindowStyle.Normal,
+       "Automatic minimized startup overrides no manual policy; manually requested state is independent");
+   Check(OutlookLifecycle.RequestedExplorerState(2,true,false)==0&&OutlookLifecycle.RequestedExplorerState(0,false,false)==0&&
+       OutlookLifecycle.RequestedExplorerState(2,false,false)==2&&OutlookLifecycle.RequestedExplorerState(1,false,true)==0&&
+       OutlookLifecycle.RequestedExplorerState(1,false,false)==2,"Manual Explorer restore/maximize policy");
+   var oldCatalog=new Catalog{SeededPresets=null,Appearance=null,ColorMode=null};
    var oldPath=Path.Combine(Path.GetDirectoryName(path),"beta010.json");
    using(var stream=File.Create(oldPath))new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Catalog)).WriteObject(stream,oldCatalog);
-   var seeded=Store.Load(oldPath);Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
+   System.IO.File.WriteAllText(oldPath,System.IO.File.ReadAllText(oldPath).Replace("\"maximizeOutlookOnOpen\":true,","").Replace(",\"maximizeOutlookOnOpen\":true",""));
+   var seeded=Store.Load(oldPath);Check(seeded.MaximizeOutlookOnOpen,"Missing window preference migrates to maximized");
+   Check(seeded.SeededPresets.Count==0,"Older v2 catalog is compatible");
+   Check(seeded.Appearance=="OfficeTools"&&seeded.ColorMode=="Light","Older catalog preserves light Office Tools");
+   var appearancePath=Path.Combine(Path.GetDirectoryName(path),"appearance.json");
+   var draft=seeded.Copy();draft.Appearance="Classic";draft.ColorMode="Dark";draft.MaximizeOutlookOnOpen=false;Store.Save(appearancePath,draft);
+   var reread=Store.Load(appearancePath);Check(reread.Appearance=="Classic"&&reread.ColorMode=="Dark"&&seeded.ColorMode=="Light"&&!reread.MaximizeOutlookOnOpen&&seeded.MaximizeOutlookOnOpen,"Local appearance and window preference round-trip and independent draft");
    var work=seeded.Profiles[0];seeded.AutoStartProfileId=work.Id;
    Check(!ProfilePresets.Ensure(layout,seeded),"No empty presets with no applications");
    // Existing fixture files from AppDiscovery and OfficeDiscovery; recreate canonical ticker at direct path.
@@ -136,3 +279,5 @@ class CatalogChecks {
   }finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}
  }
 }
+
+

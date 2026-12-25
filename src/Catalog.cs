@@ -7,6 +7,9 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using Microsoft.Win32;
+using System.Threading;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace OfficeTools {
     [DataContract] public sealed class Entry {
@@ -35,9 +38,23 @@ namespace OfficeTools {
         [DataMember(Name="startProfile",EmitDefaultValue=false)] public bool StartProfile;
         [DataMember(Name="profiles",EmitDefaultValue=false)] public List<LaunchProfile> Profiles=new List<LaunchProfile>{new LaunchProfile()};
         [DataMember(Name="autoStartProfileId",EmitDefaultValue=false)] public string AutoStartProfileId;
+        [DataMember(Name="launchProfileId",EmitDefaultValue=false)] public string LaunchProfileId;
+        [DataMember(Name="closeToolsOnExit",EmitDefaultValue=false)] public bool CloseToolsOnExit;
+        [DataMember(Name="animateWindows",EmitDefaultValue=false)] public bool AnimateWindows;
+        [DataMember(Name="appearance",EmitDefaultValue=false)] public string Appearance="OfficeTools";
+        [DataMember(Name="colorMode",EmitDefaultValue=false)] public string ColorMode="System";
+        [DataMember(Name="manageOutlook",EmitDefaultValue=false)] public bool ManageOutlook;
+        [DataMember(Name="startOutlook",EmitDefaultValue=false)] public bool StartOutlook;
+        [DataMember(Name="minimizeOutlook",EmitDefaultValue=false)] public bool MinimizeOutlook;
+        [DataMember(Name="maximizeOutlookOnOpen")] public bool MaximizeOutlookOnOpen=true;
+        [DataMember(Name="holdOutlook",EmitDefaultValue=false)] public bool HoldOutlook;
+        [DataMember(Name="recoverOutlook",EmitDefaultValue=false)] public bool RecoverOutlook;
+        [DataMember(Name="closeOutlook",EmitDefaultValue=false)] public bool CloseOutlook;
+        public const int DefaultAnimationDurationMs=300, MinAnimationDurationMs=100, MaxAnimationDurationMs=1000;
+        [DataMember(Name="animationDurationMs",EmitDefaultValue=false)] public int AnimationDurationMs=DefaultAnimationDurationMs;
         [DataMember(Name="seededPresets",EmitDefaultValue=false)] public List<string> SeededPresets=new List<string>();
-        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();}
-        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,SeededPresets=new List<string>(SeededPresets)};}
+        [OnDeserializing] void InitializeOptional(StreamingContext context){SeededPresets=new List<string>();AnimationDurationMs=DefaultAnimationDurationMs;Appearance="OfficeTools";ColorMode="Light";MaximizeOutlookOnOpen=true;}
+        public Catalog Copy(){return new Catalog{Version=Version,Entries=new List<Entry>(Entries),Profiles=Profiles.Select(p=>p.Copy()).ToList(),AutoStartProfileId=AutoStartProfileId,LaunchProfileId=LaunchProfileId,CloseToolsOnExit=CloseToolsOnExit,AnimateWindows=AnimateWindows,Appearance=Appearance,ColorMode=ColorMode,AnimationDurationMs=AnimationDurationMs,ManageOutlook=ManageOutlook,StartOutlook=StartOutlook,MinimizeOutlook=MinimizeOutlook,MaximizeOutlookOnOpen=MaximizeOutlookOnOpen,HoldOutlook=HoldOutlook,RecoverOutlook=RecoverOutlook,CloseOutlook=CloseOutlook,SeededPresets=new List<string>(SeededPresets)};}
         public Entry[] LaunchEntries(string profileId){
             var p=Profiles.FirstOrDefault(x=>x.Id==profileId);
             if(p==null)return new Entry[0];
@@ -45,7 +62,8 @@ namespace OfficeTools {
             return Entries.Where(e=>e.Kind!="shortcut"&&ids.Contains(e.Id)).ToArray();
         }
         public string StartupProfile(bool startupInvocation,bool startupEnabled){
-            return startupInvocation&&startupEnabled&&LaunchEntries(AutoStartProfileId).Length>0?AutoStartProfileId:null;
+            string id=startupInvocation?(startupEnabled?AutoStartProfileId:null):LaunchProfileId;
+            return LaunchEntries(id).Length>0?id:null;
         }
         public void SetMembership(string entryId,IEnumerable<string> profileIds){
             var selected=new HashSet<string>(profileIds,StringComparer.Ordinal);
@@ -75,10 +93,15 @@ namespace OfficeTools {
                 data.ProfileName=null;data.StartProfile=false;
                 foreach(var e in data.Entries)if(e!=null)e.Profile=false;
             }
+            // Preserve the formerly fixed light appearance for old catalogs.
+            if(data.Appearance!="OfficeTools"&&data.Appearance!="Classic")data.Appearance="OfficeTools";
+            if(data.ColorMode!="System"&&data.ColorMode!="Light"&&data.ColorMode!="Dark")data.ColorMode="Light";
             ValidateCatalog(data);return data;
         }
         public static void ValidateCatalog(Catalog data){
             if(data==null||data.Version!=2||data.Entries==null||data.Entries.Count>2000||data.Profiles==null||data.Profiles.Count>32)throw new InvalidDataException("Неподдерживаемый каталог или превышен лимит (32 профиля, 2000 записей).");
+            if((data.Appearance!="OfficeTools"&&data.Appearance!="Classic")||(data.ColorMode!="System"&&data.ColorMode!="Light"&&data.ColorMode!="Dark"))throw new InvalidDataException("Некорректное оформление.");
+            if(data.AnimationDurationMs<Catalog.MinAnimationDurationMs||data.AnimationDurationMs>Catalog.MaxAnimationDurationMs)throw new InvalidDataException("Длительность анимации вне допустимого диапазона.");
             if(data.SeededPresets==null||data.SeededPresets.Count>128||data.SeededPresets.Any(x=>String.IsNullOrWhiteSpace(x)||x.Length>100)||data.SeededPresets.Distinct(StringComparer.Ordinal).Count()!=data.SeededPresets.Count)throw new InvalidDataException("Некорректный список предустановленных профилей.");
             var ids=new Dictionary<string,Entry>(StringComparer.Ordinal);
             foreach(var e in data.Entries){Validate(e);if(ids.ContainsKey(e.Id))throw new InvalidDataException("Повтор ID.");ids.Add(e.Id,e);}
@@ -90,6 +113,7 @@ namespace OfficeTools {
                     throw new InvalidDataException("Некорректный профиль: проверьте уникальность имени и состав приложений.");
             }
             if(!String.IsNullOrEmpty(data.AutoStartProfileId)&&!profileIds.Contains(data.AutoStartProfileId))throw new InvalidDataException("Профиль автозапуска не найден.");
+            if(!String.IsNullOrEmpty(data.LaunchProfileId)&&!profileIds.Contains(data.LaunchProfileId))throw new InvalidDataException("Профиль запуска Launcher не найден.");
         }
         public static void Save(string path,Catalog data) {
             ValidateCatalog(data);
@@ -157,17 +181,27 @@ namespace OfficeTools {
             if(target.StartsWith(@"\\",StringComparison.Ordinal))return "Сетевой путь — проверка при запуске";
             return (e.Kind=="folder"?Directory.Exists(target):File.Exists(target))?"Готово":"Недоступно";
         }
-        public static void Launch(Entry e) {
+        public static void Launch(Entry e) {using(var owned=LaunchTracked(e)){} }
+        internal static OwnedTool LaunchTracked(Entry e) {
             Validate(e);
             string target=e.Kind=="web"?e.Target:Layout.Resolve(Root,e.Target);
             if(e.Kind!="web"&&!(e.Kind=="folder"?Directory.Exists(target):File.Exists(target)))throw new FileNotFoundException("Цель недоступна.");
-            var p=new ProcessStartInfo(target){UseShellExecute=true};
+            bool tracked=OwnedTool.Eligible(Root,e,target);
+            var p=new ProcessStartInfo(target){UseShellExecute=!tracked};
             if(e.Kind=="external-exe"||e.Kind=="portable"){
                 p.Arguments=String.Join(" ",e.Args.Select(Quote));
                 p.WorkingDirectory=String.IsNullOrEmpty(e.WorkingDirectory)?Path.GetDirectoryName(target):Layout.Resolve(Root,e.WorkingDirectory);
             }
             if(e.Runtime=="desktop10-x64")RuntimeLocator.Apply(p,RuntimeLocator.Current());
-            using(var process=Process.Start(p)){}
+            if(!tracked){using(var process=Process.Start(p)){}return null;}
+            var channel=new ToolLifecycle();
+            try{
+                p.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
+                var process=Process.Start(p);
+                var owned=OwnedTool.Capture(process,target,e.Name,channel);
+                if(owned!=null)channel=null;
+                return owned;
+            }finally{channel?.Dispose();}
         }
         public static void SetStartup(bool enabled,string exe) {
             using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) {
@@ -202,4 +236,77 @@ namespace OfficeTools {
             using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) return key!=null&&key.GetValue("OfficeLauncher")!=null;
         }
     }
+    // Track only the process returned by direct creation of a known local Office Tools executable.
+    // Never adopt an existing process, a child, Outlook, an arbitrary catalog entry or a PID alone.
+    // A private, per-launch capability. No global process lookup or window message is used.
+    internal sealed class ToolLifecycle:IDisposable {
+        internal const string EnvironmentName="OFFICE_TOOLS_LIFECYCLE_TOKEN";
+        internal const string Prefix=@"Local\OfficeTools.Lifecycle.v1.";
+        internal readonly string Token=Guid.NewGuid().ToString("N");
+        internal readonly EventWaitHandle Ready, Stop;
+        internal ToolLifecycle(){
+            var security=new EventWaitHandleSecurity();
+            using(var identity=WindowsIdentity.GetCurrent())
+                security.AddAccessRule(new EventWaitHandleAccessRule(identity.User,EventWaitHandleRights.FullControl,AccessControlType.Allow));
+            bool created;
+            Ready=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+Token+".Ready",out created,security);
+            if(!created){Ready.Dispose();throw new InvalidOperationException("Служебный канал уже существует.");}
+            try{Stop=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+Token+".Stop",out created,security);
+                if(!created){Stop.Dispose();throw new InvalidOperationException("Служебный канал уже существует.");}}
+            catch{Ready.Dispose();throw;}
+        }
+        public void Dispose(){Ready.Dispose();Stop.Dispose();}
+    }
+    internal sealed class OwnedTool:IDisposable {
+        readonly Process process; readonly DateTime started; readonly string image; readonly int session; readonly ToolLifecycle channel;
+        internal readonly string Name;
+        OwnedTool(Process p,DateTime time,string path,int session,string name,ToolLifecycle channel){process=p;started=time;image=path;this.session=session;Name=name;this.channel=channel;}
+        internal static bool Eligible(string root,Entry entry,string target){
+            if(entry==null||entry.Args==null||entry.Args.Length!=0||entry.Kind!="external-exe"||
+                !String.Equals(entry.Category,"Office Tools",StringComparison.OrdinalIgnoreCase))return false;
+            try{
+                string file=Path.GetFileName(target),module=file.Equals("OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)?"Office Agenda":
+                    file.Equals("OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase)?"Office Mail Ticker":null;
+                if(module==null)return false;
+                string folder=Path.GetFullPath(Path.Combine(root,"Apps",module)),full=Path.GetFullPath(target);
+                string parent=Path.GetDirectoryName(full);
+                if(!String.Equals(parent,folder,StringComparison.OrdinalIgnoreCase)&&
+                    !String.Equals(Path.GetDirectoryName(parent),folder,StringComparison.OrdinalIgnoreCase))return false;
+                if(full.StartsWith(@"\\",StringComparison.Ordinal)||new DriveInfo(Path.GetPathRoot(full)).DriveType!=DriveType.Fixed)return false;
+                // Refuse reparse points along the complete path; a copied/symlinked external target is not managed.
+                for(string path=full;!String.IsNullOrEmpty(path);path=Path.GetDirectoryName(path))
+                    if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)return false;
+                return true;
+            }catch{return false;}
+        }
+        internal static OwnedTool Capture(Process p,string expected,string name,ToolLifecycle channel){
+            if(p==null)return null;
+            try{
+                using(var current=Process.GetCurrentProcess()){
+                    if(p.HasExited||p.SessionId!=current.SessionId||
+                        !String.Equals(Path.GetFullPath(p.MainModule.FileName),Path.GetFullPath(expected),StringComparison.OrdinalIgnoreCase)){p.Dispose();return null;}
+                    return new OwnedTool(p,p.StartTime,Path.GetFullPath(expected),current.SessionId,name,channel);
+                }
+            }catch{p.Dispose();return null;}
+        }
+        internal bool ReadyForPath(string path){try{return String.Equals(Path.GetFullPath(path),image,StringComparison.OrdinalIgnoreCase)&&OwnsReadyProcess(process.Id);}catch{return false;}}
+        internal bool OwnsReadyProcess(int pid){try{return channel.Ready.WaitOne(0)&&!process.HasExited&&process.Id==pid&&process.StartTime==started&&process.SessionId==session;}catch{return false;}}
+        internal bool RequestClose(){
+            try{
+                if(process.HasExited)return true;
+                if(process.StartTime!=started||process.SessionId!=session||
+                    !String.Equals(Path.GetFullPath(process.MainModule.FileName),image,StringComparison.OrdinalIgnoreCase))return false;
+                var deadline=Stopwatch.StartNew();
+                while(!channel.Ready.WaitOne(100)){
+                    if(process.HasExited)return true;
+                    if(deadline.ElapsedMilliseconds>=5000)return false; // legacy or independent instance
+                }
+                if(process.HasExited)return true;
+                channel.Stop.Set();
+                return process.WaitForExit(10000);
+            }catch{return false;}
+        }
+        public void Dispose(){process.Dispose();channel.Dispose();}
+    }
+
 }
