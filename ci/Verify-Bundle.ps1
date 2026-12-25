@@ -322,6 +322,36 @@ $excluded=@(Get-ChildItem $final -File -Recurse | Where-Object {
     $_.Name -in 'dotnet.exe','coreclr.dll','hostfxr.dll','System.Windows.Forms.dll'
 })
 Demand ($excluded.Count -eq 0) 'Portable contains runtime or source files'
+# Both packaged viewers must prefer the add-in order over an older Ticker save.
+$fixture=Join-Path $work 'tree-order-check'
+New-Item $fixture -ItemType Directory | Out-Null
+$legacyOrder=Join-Path $fixture 'options.txt'
+$addinOrder=Join-Path $fixture 'conversation-fields.v1.txt'
+Set-Content -LiteralPath $legacyOrder -Value 'ConversationFieldOrder=Subject,Received,Sender'
+Set-Content -LiteralPath $addinOrder -Value 'Received,Sender,Subject'
+foreach($viewer in @(
+    @{path="$actual/Apps/Office Mail Ticker/OfficeMailTicker.exe"; type='OutlookMailTicker.ConversationFields'},
+    @{path="$actual/Extensions/Office Tools Add-in/OfficeTools.Addin.Outlook.dll"; type='OfficeTools.Unified.Tree.ConversationFields'}
+)){
+    $model=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($viewer.path)).GetType($viewer.type,$true)
+    $flags=[Reflection.BindingFlags]'Static,NonPublic'
+    $legacy=$model.GetMethod('ReadSavedOrder',$flags).Invoke($null,[object[]]@([string]$legacyOrder))
+    Demand (($legacy -join ',') -eq 'Subject,Received,Sender') 'Legacy tree order was lost'
+    $params=New-Object 'System.Object[]' 2
+    $params[0]=[string]$addinOrder
+    $params[1]=[Management.Automation.LanguagePrimitives]::ConvertTo($legacy,$model.GetMethod('ReadSavedOrder',$flags).ReturnType)
+    $order=$model.GetMethod('ReadEffectiveOrder',$flags).Invoke($null,$params)
+    Demand (($order -join ',') -eq 'Received,Sender,Subject') 'Viewer rejects the order saved by the add-in'
+    $params=New-Object 'System.Object[]' 5
+    $params[0]=[Management.Automation.LanguagePrimitives]::ConvertTo($order,$model.GetMethod('ReadEffectiveOrder',$flags).ReturnType)
+    $params[1]='Sender'
+    $params[2]=[datetime]'2026-12-25T13:00:00'
+    $params[3]='Subject'
+    $params[4]='Folder'
+    $caption=$model.GetMethod('Format',$flags).Invoke($null,$params)
+    Demand ($caption -eq '25.12.2026 13:00 · Sender · Subject · Folder') 'Viewer field order or final folder is incorrect'
+}
+Write-Host 'Both Portable tree viewers preferred the add-in field order over the legacy order'
 Write-Host "Verified Portable SHA-256 $(Hash $output)"
 
 # Exercise the exact extracted Launcher in a clean hosted runner's Documents folder.
