@@ -1,51 +1,51 @@
 {
-  "bundle": "0.1.1-beta040",
-  "date": "2026-12-24",
-  "setup_sha": "2d89d84d5e0084e809cee29812d27be503623e153e415fa8cced7dbd30615d46",
+  "bundle": "0.1.1",
+  "date": "2026-12-25",
+  "setup_sha": "bf8b793c97cde4b64ed3e4111be2e51d20e6571d6717aae9c766c041f43555c1",
   "components": [
     {
       "repo": "office-agenda",
       "pr": 3,
-      "head": "2bfea02a64b3685ebcd8999b17f635215738b252",
-      "run": 51619570687,
-      "artifact": 17781569582,
-      "sha": "2203bf94556e0e373da249441d3e79fe9f6491af642c4a7b9ac8a18ed3c6420a",
+      "head": "cf9ed8e1cd10d486c98e90dcb18ddc9f8ade5451",
+      "run": 51725395997,
+      "artifact": 17824632731,
+      "sha": "0836b31070222f6fabc716ff94dc0b8df64bd5b0a9ca7364af5e638dd12676d7",
       "file": "agenda.zip",
-      "version": "0.1.1-beta015",
+      "version": "0.1.1",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-agenda/pull/3",
-      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51619570687",
-      "branch": "feature/launcher-lifecycle-v1"
+      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51725395997",
+      "branch": "main"
     },
     {
       "repo": "office-mail-ticker",
       "pr": 36,
-      "head": "80353e2d8454fa6ec46bee9242f70553b040c1f1",
-      "run": 51630164275,
-      "artifact": 17786311624,
-      "sha": "6d15f31624468216c453e311a82a46631ea5a14a82b0a12a85867c6b9a63e14b",
+      "head": "6aa7cddd2c137ec714967f82cb86cf82b85e1f7f",
+      "run": 51725428618,
+      "artifact": 17825166517,
+      "sha": "9e62a21a695e92a7e59463de638959f45e0d867af7cff2bbf9fdaf1c7ce5c71a",
       "file": "ticker.zip",
-      "version": "0.4.56-beta018",
+      "version": "0.4.56",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-mail-ticker/pull/36",
-      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51630164275",
-      "branch": "feature/launcher-lifecycle-v1"
+      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51725428618",
+      "branch": "main"
     },
     {
       "repo": "office-link",
       "pr": 11,
-      "head": "bfbb76103c61eee09f8e95aa0e800e5b939713ab",
-      "run": 51630675372,
-      "artifact": 17785404370,
-      "sha": "4bec8f8b0f731f3ea2334798ed6acdb44194d3c581801f4e2651c405dc77f13c",
+      "head": "d086c868d29d10ec753e9cb3adfe8f14b3124d5d",
+      "run": 51725884383,
+      "artifact": 17825580303,
+      "sha": "2c647d2bdec143f5a62166211fa9d0e403f1e112a52e146a06a27236a160813e",
       "file": "addin.zip",
-      "version": "1.1.0-beta007",
+      "version": "1.1.0",
       "ci_result": "success",
       "pr_url": "https://github.com/NikaSir/office-link/pull/11",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51630675372",
-      "branch": "feature/office-tools-addin-v1"
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51725884383",
+      "branch": "main"
     }
   ],
-  "agenda_exe_sha": "26ba27a2bfccdc47631399d8df5d8183597bfae5251904786044070a0aa5fa16",
-  "input_commit": "e29ea3278e1a9a485abb291caf5cae3782eda0dd"
+  "agenda_exe_sha": "a2cbe8a01bc8f773bcfcb960d5a4cc39179ca61b4f69034c3ba0605c65e574f7",
+  "input_commit": "ecdd68cf4cdabd10338dff7f52b2f2dae4aa115b"
 }

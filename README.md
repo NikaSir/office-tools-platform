@@ -1,3 +1,5 @@
+> **Стабильный выпуск Office Tools 0.1.1 (25.12.2026)**: Launcher 0.1.1, Agenda 0.1.1, Mail Ticker 0.4.56, Office Tools Add-in 1.1.0. Функционал принят в beta040; автономные приложения и настройки остаются независимыми. [Релиз](https://github.com/NikaSir/office-tools-platform/releases/tag/office-launcher-v0.1.1).
+
 > Office Tools 0.1.1-beta040 — независимые режимы основного окна Outlook (Launcher) и письма (Mail Ticker), активация точного окна.
 
 > Office Tools 0.1.1-beta039 — двойной щелчок в дереве выбирает письмо в Outlook и передаёт клавиатурный фокус списку; Add-in 1.1.0-beta006, Agenda beta015 и Ticker beta017 без изменений.

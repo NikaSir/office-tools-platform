@@ -23,7 +23,7 @@ namespace OfficeTools {
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
         internal const string Version=OutlookManager.TickerCandidateVersion;
-        internal const string ApprovedManifest="120a1ee442a875a2efd0f80b09fb7a5e5f971017d11af27ff12adbff63212d3f";
+        internal const string ApprovedManifest="a1f7c3c56e70374590a633e8a3626a172ed92b2ff6d8b6ca8a26f213efbf05eb";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={

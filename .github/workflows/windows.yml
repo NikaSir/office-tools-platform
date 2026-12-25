@@ -21,16 +21,16 @@ jobs:
       - name: Checkout immutable verified bundle inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: e29ea3278e1a9a485abb291caf5cae3782eda0dd
+          ref: ecdd68cf4cdabd10338dff7f52b2f2dae4aa115b
           path: ci-inputs
           persist-credentials: false
       - name: Mandatory full Office Tools compatibility gate
         shell: powershell
-        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.1-beta040_win-x64_portable.zip
+        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.1_win-x64_portable.zip
       - name: Upload verified complete Office Tools testing bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.1-beta040_win-x64_test.zip
+          path: build/OfficeTools_0.1.1_win-x64.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -38,7 +38,7 @@ jobs:
       - name: Upload verified Launcher archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.1-beta040_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.1_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -46,7 +46,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta040-ui.png
+          path: build/Launcher-0.1.1-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -54,7 +54,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta040-profile.png
+          path: build/Launcher-0.1.1-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -62,7 +62,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta040-profile-small.png
+          path: build/Launcher-0.1.1-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -70,7 +70,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta040-entry.png
+          path: build/Launcher-0.1.1-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -78,7 +78,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-beta040-tray.png
+          path: build/Launcher-0.1.1-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -86,7 +86,7 @@ jobs:
       - name: Upload rendered general settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-beta040-settings.png
+          path: build/Launcher-0.1.1-settings.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -94,7 +94,7 @@ jobs:
       - name: Upload rendered extensions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-beta040-extensions.png
+          path: build/Launcher-0.1.1-extensions.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -117,5 +117,59 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-
-
+  # Authorized, one-shot stable publication: never runs for PRs or arbitrary pushes.
+  publish-stable:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private && startsWith(github.event.head_commit.message, 'Release Office Tools 0.1.1') }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Archive exact source revision for review
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/stable-release"
+          git archive --format=zip --prefix='office-tools-platform/' -o "$RUNNER_TEMP/stable-release/OfficeLauncher_0.1.1_source.zip" "$GITHUB_SHA"
+          unzip -tq "$RUNNER_TEMP/stable-release/OfficeLauncher_0.1.1_source.zip"
+      - name: Upload exact source archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/stable-release/OfficeLauncher_0.1.1_source.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish verified stable assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/stable-release"
+          # Read only artifacts of this successful workflow run, check trusted digest.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/release-artifacts.json"
+          fetch_artifact() {
+            local name="$1" file="$2" id digest actual
+            id="$(jq -er --arg n "$name" '[.artifacts[] | select(.name==$n and .expired==false)] | if length==1 then .[0].id else error("missing or ambiguous CI artifact") end' "$RUNNER_TEMP/release-artifacts.json")"
+            digest="$(jq -er --arg n "$name" '.artifacts[] | select(.name==$n and .expired==false) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release-artifacts.json")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            actual="$(sha256sum "$file" | cut -d' ' -f1)"
+            test "$actual" = "$digest"
+            unzip -tq "$file"
+          }
+          fetch_artifact 'OfficeTools_0.1.1_win-x64.zip' 'OfficeTools_0.1.1_win-x64.zip'
+          fetch_artifact 'OfficeLauncher_0.1.1_win-x64_portable.zip' 'OfficeLauncher_0.1.1_win-x64_portable.zip'
+          sha256sum ./*.zip | sed 's#  ./#  #' > SHA256SUMS.txt
+          if gh release view 'office-launcher-v0.1.1' --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace published assets."
+            exit 1
+          fi
+          gh release create 'office-launcher-v0.1.1' ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Office Launcher 0.1.1 and Office Tools 0.1.1' --notes 'Stable Office Tools 0.1.1 accepted in beta040. Complete Windows x64 bundle, independent Launcher, exact source and SHA-256 checksums. Full compatibility gate passed. CI: https://github.com/NikaSir/office-tools-platform/actions/runs/'"$GITHUB_RUN_ID" --latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/office-launcher-v0.1.1" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view 'office-launcher-v0.1.1' --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
