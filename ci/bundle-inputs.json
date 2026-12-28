@@ -1,51 +1,98 @@
 {
-  "bundle": "0.1.1",
-  "date": "2026-12-25",
-  "setup_sha": "bf8b793c97cde4b64ed3e4111be2e51d20e6571d6717aae9c766c041f43555c1",
+  "bundle": "0.1.2",
+  "date": "2026-12-28",
+  "setup_sha": "13619590b3c68069702c2ddbccc99f55afbc4afc9f33ed4e13e1ab801335f387",
   "components": [
     {
       "repo": "office-agenda",
-      "pr": 3,
-      "head": "cf9ed8e1cd10d486c98e90dcb18ddc9f8ade5451",
-      "run": 51725395997,
-      "artifact": 17824632731,
-      "sha": "0836b31070222f6fabc716ff94dc0b8df64bd5b0a9ca7364af5e638dd12676d7",
+      "pr": 4,
+      "head": "7e38333e8410a182621e134dd7a15e8a2c7d37d9",
+      "run": 52264503916,
+      "artifact": 18038155166,
+      "sha": "dc3b5d70f0a09b47e3f38f8521846337d24c3572790b9e32b8514371b3f37bff",
       "file": "agenda.zip",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "ci_result": "success",
-      "pr_url": "https://github.com/NikaSir/office-agenda/pull/3",
-      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/51725395997",
+      "pr_url": "https://github.com/NikaSir/office-agenda/pull/4",
+      "ci_url": "https://github.com/NikaSir/office-agenda/actions/runs/52264503916",
       "branch": "main"
     },
     {
       "repo": "office-mail-ticker",
-      "pr": 36,
-      "head": "6aa7cddd2c137ec714967f82cb86cf82b85e1f7f",
-      "run": 51725428618,
-      "artifact": 17825166517,
-      "sha": "9e62a21a695e92a7e59463de638959f45e0d867af7cff2bbf9fdaf1c7ce5c71a",
+      "pr": 37,
+      "head": "f5eed0ffd063cd8d8bc1d3d7dc57a17c14fa1703",
+      "run": 52264553372,
+      "artifact": 18035389813,
+      "sha": "1663987105c1c866f0160255cb2a3ae569a670487e2a4d0ce0bdd25406c478c2",
       "file": "ticker.zip",
-      "version": "0.4.56",
+      "version": "0.4.57",
       "ci_result": "success",
-      "pr_url": "https://github.com/NikaSir/office-mail-ticker/pull/36",
-      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/51725428618",
+      "pr_url": "https://github.com/NikaSir/office-mail-ticker/pull/37",
+      "ci_url": "https://github.com/NikaSir/office-mail-ticker/actions/runs/52264553372",
       "branch": "main"
     },
     {
       "repo": "office-link",
-      "pr": 11,
-      "head": "d086c868d29d10ec753e9cb3adfe8f14b3124d5d",
-      "run": 51725884383,
-      "artifact": 17825580303,
-      "sha": "2c647d2bdec143f5a62166211fa9d0e403f1e112a52e146a06a27236a160813e",
+      "pr": 13,
+      "head": "01a35e16ded249db7086cae9db9af3c7a3852498",
+      "run": 52265169537,
+      "artifact": 18038136069,
+      "sha": "cef634ef853e708b5708c8d64f419ac5a2a46343ab37ad2fc04bef1890ef8f1b",
       "file": "addin.zip",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "ci_result": "success",
-      "pr_url": "https://github.com/NikaSir/office-link/pull/11",
-      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/51725884383",
+      "pr_url": "https://github.com/NikaSir/office-link/pull/13",
+      "ci_url": "https://github.com/NikaSir/office-link/actions/runs/52265169537",
       "branch": "main"
     }
   ],
-  "agenda_exe_sha": "a2cbe8a01bc8f773bcfcb960d5a4cc39179ca61b4f69034c3ba0605c65e574f7",
-  "input_commit": "ecdd68cf4cdabd10338dff7f52b2f2dae4aa115b"
+  "agenda_exe_sha": "54763d4bb4b3bd31bd97d3c2b767a21c043821c60754947440c60f907cd0f079",
+  "input_commit": "09b5caee61ccbd9e4b6d8b0dd64ac995b906a893",
+  "update_base": {
+    "channel": "stable",
+    "layout": "legacy-flat-0.1.1",
+    "version": "0.1.1",
+    "head": "03ef65ffc1b180ddbaabf101dccf9ec8ea1593c1",
+    "run": 51726296065,
+    "artifact": 17825063055,
+    "sha": "a29bec8a5e4206a500e3bbc719826067b457dcfcf0aa35c3a0b2e258bffcbb00",
+    "parts": [
+      {
+        "path": "baseline/previous-portable.part00",
+        "sha256": "48246f2b69ce4c666c8508f317acfb78071fd2c1ab2a07ec8602e557c2158a27"
+      },
+      {
+        "path": "baseline/previous-portable.part01",
+        "sha256": "4db7d3ce900fae3f659dd851474457fcb16aa271e12dc66950f9e96b5ce79984"
+      },
+      {
+        "path": "baseline/previous-portable.part02",
+        "sha256": "07b86ece23a1b938494473e14dbf6e57544dcb5da90461edab79b625b32c9baa"
+      },
+      {
+        "path": "baseline/previous-portable.part03",
+        "sha256": "fd263d14e0586c4028255cb60390b234718697801b2b6310daa6eaf4af6beafe"
+      },
+      {
+        "path": "baseline/previous-portable.part04",
+        "sha256": "69109e052b042181c5dab68a054256cb41944086a23d6be36d583c17a4c479e7"
+      },
+      {
+        "path": "baseline/previous-portable.part05",
+        "sha256": "420018c7722eb3c902e4c5bb1e15cf735e0df0903c2b437f2d5240315013fe8e"
+      },
+      {
+        "path": "baseline/previous-portable.part06",
+        "sha256": "50784d7fa81f8478d3a4ce9b3b3c779a1ea9b1428eba8674e2cb8dfd8319a134"
+      },
+      {
+        "path": "baseline/previous-portable.part07",
+        "sha256": "ed61600487139536b8c7e10ed644c6d39800d1588aa75e7b46b4efdcec61f463"
+      },
+      {
+        "path": "baseline/previous-portable.part08",
+        "sha256": "fdd79f1f11c427d71b601a892420dbbd634017390e87169970ac3284fd8cd7fe"
+      }
+    ]
+  }
 }

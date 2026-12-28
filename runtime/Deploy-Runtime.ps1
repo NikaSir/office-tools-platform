@@ -23,7 +23,7 @@ function Get-VerifiedArchive([string]$path,[string]$file,[string]$url,[string]$h
         if(!$Download){throw "Missing Microsoft archive: $path. Supply both archives or explicitly use -Download."}
         $tmp="$path.$([Guid]::NewGuid().ToString('N')).download"
         try{
-            Invoke-WebRequest -Uri $url -OutFile $tmp
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp
             if((Get-FileHash -LiteralPath $tmp -Algorithm SHA512).Hash -ne $hash){throw 'Downloaded file SHA512 mismatch.'}
             [IO.File]::Move($tmp,$path)
         }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}}

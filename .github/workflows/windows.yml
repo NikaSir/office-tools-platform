@@ -14,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Build and verify Windows x64 package
         shell: pwsh
@@ -21,16 +22,63 @@ jobs:
       - name: Checkout immutable verified bundle inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ecdd68cf4cdabd10338dff7f52b2f2dae4aa115b
+          ref: 09b5caee61ccbd9e4b6d8b0dd64ac995b906a893
           path: ci-inputs
+          persist-credentials: false
+      - name: Review sources office-agenda
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NikaSir/office-agenda
+          ref: 7e38333e8410a182621e134dd7a15e8a2c7d37d9
+          path: review/office-agenda
+          persist-credentials: false
+      - name: Review sources office-mail-ticker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NikaSir/office-mail-ticker
+          ref: f5eed0ffd063cd8d8bc1d3d7dc57a17c14fa1703
+          path: review/office-mail-ticker
+          persist-credentials: false
+      - name: Review sources office-link
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NikaSir/office-link
+          ref: 01a35e16ded249db7086cae9db9af3c7a3852498
+          path: review/office-link
           persist-credentials: false
       - name: Mandatory full Office Tools compatibility gate
         shell: powershell
-        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.1_win-x64_portable.zip
+        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.2_win-x64_portable.zip
+      - name: Verify incremental update against immutable previous release
+        shell: pwsh
+        run: |
+          python -m unittest discover -s ci -p test_build_update.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Incremental update tests failed' }
+          $lock = Get-Content ci/bundle-inputs.json -Raw | ConvertFrom-Json
+          if ((git -C ci-inputs rev-parse HEAD).Trim() -ne $lock.input_commit) { throw "Wrong immutable inputs commit" }
+          $head = (git rev-parse HEAD).Trim()
+          python ci/build_update.py --lock ci/bundle-inputs.json --inputs ci-inputs --target "build/OfficeTools_$($lock.bundle)_win-x64_portable.zip" --target-head $head --output "build/OfficeTools_$($lock.update_base.version)_to_$($lock.bundle)_win-x64_update.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Incremental update verification failed' }
+      - name: Upload verified update package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: build/OfficeTools_0.1.1_to_0.1.2_win-x64_update.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload verified complete Office Tools testing bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.1_win-x64.zip
+          path: build/OfficeTools_0.1.2_win-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload verified Portable after extraction and smoke check
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: build/OfficeTools_0.1.2_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -38,7 +86,7 @@ jobs:
       - name: Upload verified Launcher archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.1_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.2_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -46,7 +94,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-ui.png
+          path: build/Launcher-0.1.2-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -54,7 +102,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-profile.png
+          path: build/Launcher-0.1.2-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -62,7 +110,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-profile-small.png
+          path: build/Launcher-0.1.2-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -70,7 +118,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-entry.png
+          path: build/Launcher-0.1.2-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -78,7 +126,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.1-tray.png
+          path: build/Launcher-0.1.2-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -86,7 +134,15 @@ jobs:
       - name: Upload rendered general settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-settings.png
+          path: build/Launcher-0.1.2-settings.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload rendered startup settings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: build/Launcher-0.1.2-startup.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -94,7 +150,7 @@ jobs:
       - name: Upload rendered extensions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.1-extensions.png
+          path: build/Launcher-0.1.2-extensions.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -119,7 +175,7 @@ jobs:
 
   # Authorized, one-shot stable publication: never runs for PRs or arbitrary pushes.
   publish-stable:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private && startsWith(github.event.head_commit.message, 'Release Office Tools 0.1.1') }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private && startsWith(github.event.head_commit.message, 'Release Office Tools 0.1.2') }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -127,49 +183,36 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Archive exact source revision for review
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir -p "$RUNNER_TEMP/stable-release"
-          git archive --format=zip --prefix='office-tools-platform/' -o "$RUNNER_TEMP/stable-release/OfficeLauncher_0.1.1_source.zip" "$GITHUB_SHA"
-          unzip -tq "$RUNNER_TEMP/stable-release/OfficeLauncher_0.1.1_source.zip"
-      - name: Upload exact source archive
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          path: ${{ runner.temp }}/stable-release/OfficeLauncher_0.1.1_source.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - name: Publish verified stable assets
+      - name: Publish only the two verified stable packages
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stable-release"
           cd "$RUNNER_TEMP/stable-release"
-          # Read only artifacts of this successful workflow run, check trusted digest.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/release-artifacts.json"
           fetch_artifact() {
-            local name="$1" file="$2" id digest actual
+            local name="$1" id digest actual
             id="$(jq -er --arg n "$name" '[.artifacts[] | select(.name==$n and .expired==false)] | if length==1 then .[0].id else error("missing or ambiguous CI artifact") end' "$RUNNER_TEMP/release-artifacts.json")"
             digest="$(jq -er --arg n "$name" '.artifacts[] | select(.name==$n and .expired==false) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release-artifacts.json")"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
-            actual="$(sha256sum "$file" | cut -d' ' -f1)"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name"
+            actual="$(sha256sum "$name" | cut -d' ' -f1)"
             test "$actual" = "$digest"
-            unzip -tq "$file"
+            unzip -tq "$name"
           }
-          fetch_artifact 'OfficeTools_0.1.1_win-x64.zip' 'OfficeTools_0.1.1_win-x64.zip'
-          fetch_artifact 'OfficeLauncher_0.1.1_win-x64_portable.zip' 'OfficeLauncher_0.1.1_win-x64_portable.zip'
-          sha256sum ./*.zip | sed 's#  ./#  #' > SHA256SUMS.txt
-          if gh release view 'office-launcher-v0.1.1' --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          full='OfficeTools_0.1.2_win-x64_portable.zip'
+          delta='OfficeTools_0.1.1_to_0.1.2_win-x64_update.zip'
+          fetch_artifact "$full"
+          fetch_artifact "$delta"
+          full_hash="$(sha256sum "$full" | cut -d' ' -f1)"
+          unzip -p "$delta" UPDATE-MANIFEST.json | jq -e --arg head "$GITHUB_SHA" --arg digest "$full_hash" '.channel=="stable" and .base_version=="0.1.1" and .target_version=="0.1.2" and .target_head==$head and .target_portable_sha256==$digest'
+          sha256sum "$full" "$delta" > SHA256SUMS.txt
+          if gh release view 'office-launcher-v0.1.2' --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to replace published assets."
             exit 1
           fi
-          gh release create 'office-launcher-v0.1.1' ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Office Launcher 0.1.1 and Office Tools 0.1.1' --notes 'Stable Office Tools 0.1.1 accepted in beta040. Complete Windows x64 bundle, independent Launcher, exact source and SHA-256 checksums. Full compatibility gate passed. CI: https://github.com/NikaSir/office-tools-platform/actions/runs/'"$GITHUB_RUN_ID" --latest=true
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/office-launcher-v0.1.1" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release view 'office-launcher-v0.1.1' --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
+          gh release create 'office-launcher-v0.1.2' "$full" "$delta" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Office Tools 0.1.2' --notes 'Стабильный Office Tools 0.1.2: исправлен закрытый конверт непрочитанного письма; Agenda и Mail Ticker только через Launcher. Полная установка Windows x64 и обновление исключительно от stable 0.1.1. Среда .NET Desktop Runtime 10 x64 отдельно. Выпуск согласован владельцем по зелёному Windows CI; рабочая приёмка Outlook/Word за полный день ещё не подтверждена. CI: https://github.com/NikaSir/office-tools-platform/actions/runs/'"$GITHUB_RUN_ID" --latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/office-launcher-v0.1.2" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view 'office-launcher-v0.1.2' --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets | tee "$RUNNER_TEMP/published-release.json"
+          jq -e --arg full "$full" --arg delta "$delta" '.isDraft==false and .isPrerelease==false and ([.assets[].name]|sort)==([$full,$delta,"SHA256SUMS.txt"]|sort)' "$RUNNER_TEMP/published-release.json"

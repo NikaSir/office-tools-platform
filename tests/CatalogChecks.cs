@@ -17,6 +17,10 @@ class CatalogChecks {
     Thread.Sleep(400);ready.Set();return stop.WaitOne(15000)?0:2;
    }
   }
+  Check(ManagedCommands.Parse(System.Text.Encoding.ASCII.GetBytes("agenda")).Length==1,"Agenda request");
+  Check(ManagedCommands.Parse(System.Text.Encoding.ASCII.GetBytes("tree\n00AB\n12")).Length==3,"Tree request");
+  foreach(string invalid in new[]{"run","tree\n00AB\n;","agenda\nextra","tree\nA\n12","tree\n00\n0x"})
+      Check(ManagedCommands.Parse(System.Text.Encoding.ASCII.GetBytes(invalid))==null,"Invalid managed request accepted");
   var path=Path.Combine(Path.GetTempPath(),"OfficeLauncher-"+Guid.NewGuid().ToString("N"),"catalog.json");
   try{
    string lifecycleExe=System.Reflection.Assembly.GetExecutingAssembly().Location;
@@ -93,18 +97,11 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Update)&&tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Install),"Old standalone tree can only be removed");
    tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
-   Check(OutlookManager.CompatibleAgendaVersion("0.1.1")&&OutlookManager.CompatibleAgendaVersion("0.1.1+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta015")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta015+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta015-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta014+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta014-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta003+"+new string('b',40))&&
-       OutlookManager.CompatibleAgendaVersion("0.1.1-beta005")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta005+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta005-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta006+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta006-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta007")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta008+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta008-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta009+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta009-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta010+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta010-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta011+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta011-custom")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta012+"+new string('a',40))&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta012-custom")&&!OutlookManager.CompatibleAgendaVersion("0.1.1-beta013")&&
-       OutlookManager.CompatibleAgendaVersion("0.1.1-beta004")&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta004+"+new string('a',40))&&OutlookManager.CompatibleAgendaVersion("0.1.1-beta002")&&
-       OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+013d072bd2397445d5ebfac2de7e75571dc6edd5")&&
-       OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('a',64))&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta001+"+new string('a',40))&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002-custom")&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+custom")&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.1-beta002+"+new string('z',40))&&
-       !OutlookManager.CompatibleAgendaVersion(null),"Agenda compact SDK ProductVersion accepts only supported beta and optional full Git revision");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.56")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta018")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta016")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta014")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta013")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta012")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta011")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta010")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta008")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta007")&&
-       !OutlookManager.CompatibleTickerVersion("0.4.56-beta018-custom")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta017")&&!OutlookManager.CompatibleTickerVersion("0.4.56-beta015")&&!OutlookManager.CompatibleTickerVersion(null),"Only coordinated Ticker candidate is compatible");
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.2")&&OutlookManager.CompatibleAgendaVersion("0.1.2+"+new string('a',40))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.2-beta006")&&!OutlookManager.CompatibleAgendaVersion("0.1.2-beta005")&&!OutlookManager.CompatibleAgendaVersion("0.1.1")&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.2+custom")&&!OutlookManager.CompatibleAgendaVersion(null),"Only lifecycle v2 Agenda candidate is supported");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.57")&&!OutlookManager.CompatibleTickerVersion("0.4.57-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.57-beta008")&&
+       !OutlookManager.CompatibleTickerVersion("0.4.56")&&!OutlookManager.CompatibleTickerVersion(null),"Only lifecycle v2 Ticker candidate is supported");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&
        ConversationExtension.Parse(24)==ConversationState.Error&&ConversationExtension.Parse(0)==ConversationState.Error,

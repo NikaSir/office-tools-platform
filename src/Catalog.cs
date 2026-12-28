@@ -181,12 +181,14 @@ namespace OfficeTools {
             if(target.StartsWith(@"\\",StringComparison.Ordinal))return "Сетевой путь — проверка при запуске";
             return (e.Kind=="folder"?Directory.Exists(target):File.Exists(target))?"Готово":"Недоступно";
         }
-        public static void Launch(Entry e) {using(var owned=LaunchTracked(e)){} }
         internal static OwnedTool LaunchTracked(Entry e) {
             Validate(e);
             string target=e.Kind=="web"?e.Target:Layout.Resolve(Root,e.Target);
             if(e.Kind!="web"&&!(e.Kind=="folder"?Directory.Exists(target):File.Exists(target)))throw new FileNotFoundException("Цель недоступна.");
             bool tracked=OwnedTool.Eligible(Root,e,target);
+            if(!tracked&&e.Kind!="web"&&OwnedTool.ManagedName(Path.GetFileName(target)))
+                throw new InvalidDataException("Agenda и Mail Ticker запускаются только из проверенной папки Apps.");
+
             var p=new ProcessStartInfo(target){UseShellExecute=!tracked};
             if(e.Kind=="external-exe"||e.Kind=="portable"){
                 p.Arguments=String.Join(" ",e.Args.Select(Quote));
@@ -197,6 +199,10 @@ namespace OfficeTools {
             var channel=new ToolLifecycle();
             try{
                 p.EnvironmentVariables[ToolLifecycle.EnvironmentName]=channel.Token;
+                using(var owner=Process.GetCurrentProcess()){
+                    p.EnvironmentVariables["OFFICE_TOOLS_LAUNCHER_PID"]=owner.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    p.EnvironmentVariables["OFFICE_TOOLS_LAUNCHER_START"]=owner.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
                 var process=Process.Start(p);
                 var owned=OwnedTool.Capture(process,target,e.Name,channel);
                 if(owned!=null)channel=null;
@@ -241,11 +247,12 @@ namespace OfficeTools {
     // A private, per-launch capability. No global process lookup or window message is used.
     internal sealed class ToolLifecycle:IDisposable {
         internal const string EnvironmentName="OFFICE_TOOLS_LIFECYCLE_TOKEN";
-        internal const string Prefix=@"Local\OfficeTools.Lifecycle.v1.";
+        internal const string Prefix=@"Local\OfficeTools.Lifecycle.v2.";
         internal readonly string Token=Guid.NewGuid().ToString("N");
         internal readonly EventWaitHandle Ready, Stop;
         internal ToolLifecycle(){
             var security=new EventWaitHandleSecurity();
+            security.SetAccessRuleProtection(true,false);
             using(var identity=WindowsIdentity.GetCurrent())
                 security.AddAccessRule(new EventWaitHandleAccessRule(identity.User,EventWaitHandleRights.FullControl,AccessControlType.Allow));
             bool created;
@@ -261,13 +268,15 @@ namespace OfficeTools {
         readonly Process process; readonly DateTime started; readonly string image; readonly int session; readonly ToolLifecycle channel;
         internal readonly string Name;
         OwnedTool(Process p,DateTime time,string path,int session,string name,ToolLifecycle channel){process=p;started=time;image=path;this.session=session;Name=name;this.channel=channel;}
+        internal static bool ManagedName(string file){return String.Equals(file,"OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)||String.Equals(file,"OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase);}
         internal static bool Eligible(string root,Entry entry,string target){
-            if(entry==null||entry.Args==null||entry.Args.Length!=0||entry.Kind!="external-exe"||
+            if(entry==null||entry.Args==null||entry.Kind!="external-exe"||
                 !String.Equals(entry.Category,"Office Tools",StringComparison.OrdinalIgnoreCase))return false;
             try{
                 string file=Path.GetFileName(target),module=file.Equals("OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)?"Office Agenda":
                     file.Equals("OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase)?"Office Mail Ticker":null;
                 if(module==null)return false;
+                if(entry.Args.Length!=0&&!(module=="Office Mail Ticker"&&entry.Args.Length==3&&entry.Args[0]=="--outlook-conversation"&&ManagedCommands.IsMapiId(entry.Args[1])&&ManagedCommands.IsMapiId(entry.Args[2])))return false;
                 string folder=Path.GetFullPath(Path.Combine(root,"Apps",module)),full=Path.GetFullPath(target);
                 string parent=Path.GetDirectoryName(full);
                 if(!String.Equals(parent,folder,StringComparison.OrdinalIgnoreCase)&&

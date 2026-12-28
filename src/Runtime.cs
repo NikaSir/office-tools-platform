@@ -18,7 +18,7 @@ namespace OfficeTools {
             "Apps", "Apps/Office Agenda","Apps/Office Mail Ticker","Apps/Office Link",
             "Runtime","Runtime/dotnet","Libraries","Extensions","Extensions/Outlook","Extensions/Word","Extensions/Explorer","Extensions/Office Tools Add-in","Extensions/Settings",
             "Portable","Config","Config/Launcher","Config/Agenda","Config/MailTicker","Config/Link","Config/Profiles",
-            "Updates","Backups","Logs"
+            "Updates","Backups","Logs","Sound"
         };
         public static void Ensure(string root) {
             if(!Path.IsPathRooted(root)) throw new IOException("Путь к комплексу должен быть абсолютным.");
@@ -97,7 +97,7 @@ namespace OfficeTools {
             return Find(Layout.Root,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"dotnet"));
         }
         public static void Apply(ProcessStartInfo info,RuntimeChoice choice) {
-            if(choice==null)throw new InvalidOperationException("Требуется .NET Desktop Runtime 10 x64 (10.0.15+). Разверните Office Tools Runtime или используйте автономный вариант.");
+            if(choice==null)throw new InvalidOperationException("Требуется .NET Desktop Runtime 10 x64 (10.0.15+). Разверните Office Tools Runtime.");
             info.UseShellExecute=false;
             foreach(var key in info.EnvironmentVariables.Keys.Cast<string>().Where(k=>k.StartsWith("DOTNET_ROOT",StringComparison.OrdinalIgnoreCase)).ToArray())info.EnvironmentVariables.Remove(key);
             info.EnvironmentVariables["DOTNET_ROOT"]=choice.Root;
