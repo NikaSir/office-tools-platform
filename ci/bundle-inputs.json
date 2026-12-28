@@ -1,5 +1,5 @@
 {
-  "bundle": "0.1.2-beta012",
+  "bundle": "0.1.2-beta013",
   "date": "2026-12-28",
   "setup_sha": "764d6bc17c22d1870276d1bb3abd428cd099bc7979b8bdf327df3090c8e3d65a",
   "components": [
@@ -47,5 +47,71 @@
     }
   ],
   "agenda_exe_sha": "5e7fd0c1b76eadc34a13eee42dba5b87d92d3d5a93c68e510934b6f70b8b2514",
-  "input_commit": "b81a206077b3a7f20b8a978cc7fe2204887660f6"
+  "input_commit": "c25cf9dcefd53f69e2748271002c5be9be1b79fa",
+  "update_base": {
+    "channel": "beta",
+    "version": "0.1.2-beta012",
+    "head": "df1e7b7bd42feda807b8da8fcbe6261425cce1fd",
+    "run": 52255289495,
+    "artifact": 18034000796,
+    "sha": "0d825ea2554ac2086cc1f6623a627fc153f3a8ac7f652e815da6208668d7e125",
+    "parts": [
+      {
+        "path": "baseline/previous-portable.part00",
+        "sha256": "730788330533df15489ce101cc43e80ab3a5074633135b91fec27ae18f4eece1"
+      },
+      {
+        "path": "baseline/previous-portable.part01",
+        "sha256": "1c62a1fb6ea986ad87b814f55dca64988e3345a3f5744e3dd61d9b9e41f9f122"
+      },
+      {
+        "path": "baseline/previous-portable.part02",
+        "sha256": "ffbd93422e9cde84bf6ea2d6ce713b0fb33caa5f7d8c93064688afb59694b9f9"
+      },
+      {
+        "path": "baseline/previous-portable.part03",
+        "sha256": "6cc944276d28361b7597ed2d61c309f92e936d9dabe3a29df2ff2b6c5ed55c2f"
+      },
+      {
+        "path": "baseline/previous-portable.part04",
+        "sha256": "7157fdf8351d6658741de36ce0bafd0dc5673f12d9d0a64d3efed53f05ab96a5"
+      },
+      {
+        "path": "baseline/previous-portable.part05",
+        "sha256": "bb7e83338e79696d557fadbbfa97f156317e77cbf33b3771b8f5bf2066379295"
+      },
+      {
+        "path": "baseline/previous-portable.part06",
+        "sha256": "042222882e8d0b54376e9b33a156cc0b2560ec92c8f47b41e5727ced6f75ed6c"
+      },
+      {
+        "path": "baseline/previous-portable.part07",
+        "sha256": "837c5fe5d98f04c683e2e1ae8557d3922cab44cd5274746a532a842da9ab2a44"
+      },
+      {
+        "path": "baseline/previous-portable.part08",
+        "sha256": "38384233b039bb6f456d8eaf0f8fa6ac6973575b8ba55d6558f4a823a140376f"
+      },
+      {
+        "path": "baseline/previous-portable.part09",
+        "sha256": "6af180a62a42f0c7ff1e3bc42018a88929f63b2f8923e8a8eada4c112ffea9be"
+      },
+      {
+        "path": "baseline/previous-portable.part10",
+        "sha256": "3c083309ac2773b75ca5379414cc708c3d846fcba1040d717935fa7e1d9f0cc6"
+      },
+      {
+        "path": "baseline/previous-portable.part11",
+        "sha256": "40607b8ec043dde174b415f6c6510fbecc7d1181f4505a32230b237d3e164460"
+      },
+      {
+        "path": "baseline/previous-portable.part12",
+        "sha256": "b854f7c2cfcd6cf3667d760faf2bea1fff1d6f3a356d9350f650660ddab267c1"
+      },
+      {
+        "path": "baseline/previous-portable.part13",
+        "sha256": "1a753f6d3705dc2505eca34af6a5e3f2d43f863f2b17fc4be9a60268b6bfa163"
+      }
+    ]
+  }
 }

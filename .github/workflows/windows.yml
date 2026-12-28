@@ -22,7 +22,7 @@ jobs:
       - name: Checkout immutable verified bundle inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: b81a206077b3a7f20b8a978cc7fe2204887660f6
+          ref: c25cf9dcefd53f69e2748271002c5be9be1b79fa
           path: ci-inputs
           persist-credentials: false
       - name: Review sources office-agenda
@@ -48,11 +48,29 @@ jobs:
           persist-credentials: false
       - name: Mandatory full Office Tools compatibility gate
         shell: powershell
-        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.2-beta012_win-x64_portable.zip
+        run: ./ci/Verify-Bundle.ps1 -Inputs ci-inputs -LauncherZip build/OfficeLauncher_0.1.2-beta013_win-x64_portable.zip
+      - name: Verify incremental update against immutable previous release
+        shell: pwsh
+        run: |
+          python -m unittest discover -s ci -p test_build_update.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Incremental update tests failed' }
+          $lock = Get-Content ci/bundle-inputs.json -Raw | ConvertFrom-Json
+          if ((git -C ci-inputs rev-parse HEAD).Trim() -ne $lock.input_commit) { throw "Wrong immutable inputs commit" }
+          $head = (git rev-parse HEAD).Trim()
+          python ci/build_update.py --lock ci/bundle-inputs.json --inputs ci-inputs --target "build/OfficeTools_$($lock.bundle)_win-x64_portable.zip" --target-head $head --output "build/OfficeTools_$($lock.update_base.version)_to_$($lock.bundle)_win-x64_update.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Incremental update verification failed' }
+      - name: Upload verified update package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: build/OfficeTools_0.1.2-beta012_to_0.1.2-beta013_win-x64_update.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload verified complete Office Tools testing bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.2-beta012_win-x64.zip
+          path: build/OfficeTools_0.1.2-beta013_win-x64.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -60,7 +78,7 @@ jobs:
       - name: Upload verified Portable after extraction and smoke check
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/OfficeTools_0.1.2-beta012_win-x64_portable.zip
+          path: build/OfficeTools_0.1.2-beta013_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -68,7 +86,7 @@ jobs:
       - name: Upload verified Launcher archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/OfficeLauncher_0.1.2-beta012_win-x64_portable.zip
+          path: build/OfficeLauncher_0.1.2-beta013_win-x64_portable.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -76,7 +94,7 @@ jobs:
       - name: Upload rendered Launcher window
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta012-ui.png
+          path: build/Launcher-0.1.2-beta013-ui.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -84,7 +102,7 @@ jobs:
       - name: Upload rendered profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta012-profile.png
+          path: build/Launcher-0.1.2-beta013-profile.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -92,7 +110,7 @@ jobs:
       - name: Upload rendered minimum profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta012-profile-small.png
+          path: build/Launcher-0.1.2-beta013-profile-small.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -100,7 +118,7 @@ jobs:
       - name: Upload rendered entry
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta012-entry.png
+          path: build/Launcher-0.1.2-beta013-entry.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -108,7 +126,7 @@ jobs:
       - name: Upload rendered tray
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/Launcher-0.1.2-beta012-tray.png
+          path: build/Launcher-0.1.2-beta013-tray.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -116,7 +134,7 @@ jobs:
       - name: Upload rendered general settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.2-beta012-settings.png
+          path: build/Launcher-0.1.2-beta013-settings.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -124,7 +142,7 @@ jobs:
       - name: Upload rendered startup settings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.2-beta012-startup.png
+          path: build/Launcher-0.1.2-beta013-startup.png
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -132,7 +150,7 @@ jobs:
       - name: Upload rendered extensions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: build/Launcher-0.1.2-beta012-extensions.png
+          path: build/Launcher-0.1.2-beta013-extensions.png
           archive: false
           if-no-files-found: error
           retention-days: 7
