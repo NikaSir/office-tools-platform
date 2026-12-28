@@ -1,0 +1,47 @@
+{
+  "channel": "stable",
+  "layout": "legacy-flat-0.1.1",
+  "version": "0.1.1",
+  "head": "03ef65ffc1b180ddbaabf101dccf9ec8ea1593c1",
+  "run": 51726296065,
+  "artifact": 17825063055,
+  "sha": "a29bec8a5e4206a500e3bbc719826067b457dcfcf0aa35c3a0b2e258bffcbb00",
+  "parts": [
+    {
+      "path": "baseline/previous-portable.part00",
+      "sha256": "48246f2b69ce4c666c8508f317acfb78071fd2c1ab2a07ec8602e557c2158a27"
+    },
+    {
+      "path": "baseline/previous-portable.part01",
+      "sha256": "4db7d3ce900fae3f659dd851474457fcb16aa271e12dc66950f9e96b5ce79984"
+    },
+    {
+      "path": "baseline/previous-portable.part02",
+      "sha256": "07b86ece23a1b938494473e14dbf6e57544dcb5da90461edab79b625b32c9baa"
+    },
+    {
+      "path": "baseline/previous-portable.part03",
+      "sha256": "fd263d14e0586c4028255cb60390b234718697801b2b6310daa6eaf4af6beafe"
+    },
+    {
+      "path": "baseline/previous-portable.part04",
+      "sha256": "69109e052b042181c5dab68a054256cb41944086a23d6be36d583c17a4c479e7"
+    },
+    {
+      "path": "baseline/previous-portable.part05",
+      "sha256": "420018c7722eb3c902e4c5bb1e15cf735e0df0903c2b437f2d5240315013fe8e"
+    },
+    {
+      "path": "baseline/previous-portable.part06",
+      "sha256": "50784d7fa81f8478d3a4ce9b3b3c779a1ea9b1428eba8674e2cb8dfd8319a134"
+    },
+    {
+      "path": "baseline/previous-portable.part07",
+      "sha256": "ed61600487139536b8c7e10ed644c6d39800d1588aa75e7b46b4efdcec61f463"
+    },
+    {
+      "path": "baseline/previous-portable.part08",
+      "sha256": "fdd79f1f11c427d71b601a892420dbbd634017390e87169970ac3284fd8cd7fe"
+    }
+  ]
+}
