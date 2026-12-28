@@ -97,10 +97,10 @@ class CatalogChecks {
    Check(!tree.Can(ExtensionAction.Update)&&tree.Can(ExtensionAction.Remove)&&!tree.Can(ExtensionAction.Install),"Old standalone tree can only be removed");
    tree.PackageReady=false;
    Check(!tree.Can(ExtensionAction.Update)&&!tree.Can(ExtensionAction.Remove),"Unverified package denies every mutation");
-   Check(OutlookManager.CompatibleAgendaVersion("0.1.2-beta006")&&OutlookManager.CompatibleAgendaVersion("0.1.2-beta006+"+new string('a',40))&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.2-beta005")&&!OutlookManager.CompatibleAgendaVersion("0.1.1")&&
-       !OutlookManager.CompatibleAgendaVersion("0.1.2-beta006+custom")&&!OutlookManager.CompatibleAgendaVersion(null),"Only lifecycle v2 Agenda candidate is supported");
-   Check(OutlookManager.CompatibleTickerVersion("0.4.57-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.57-beta008")&&
+   Check(OutlookManager.CompatibleAgendaVersion("0.1.2")&&OutlookManager.CompatibleAgendaVersion("0.1.2+"+new string('a',40))&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.2-beta006")&&!OutlookManager.CompatibleAgendaVersion("0.1.2-beta005")&&!OutlookManager.CompatibleAgendaVersion("0.1.1")&&
+       !OutlookManager.CompatibleAgendaVersion("0.1.2+custom")&&!OutlookManager.CompatibleAgendaVersion(null),"Only lifecycle v2 Agenda candidate is supported");
+   Check(OutlookManager.CompatibleTickerVersion("0.4.57")&&!OutlookManager.CompatibleTickerVersion("0.4.57-beta009")&&!OutlookManager.CompatibleTickerVersion("0.4.57-beta008")&&
        !OutlookManager.CompatibleTickerVersion("0.4.56")&&!OutlookManager.CompatibleTickerVersion(null),"Only lifecycle v2 Ticker candidate is supported");
    Check(ConversationExtension.Parse(20)==ConversationState.Absent&&ConversationExtension.Parse(21)==ConversationState.Current&&
        ConversationExtension.Parse(22)==ConversationState.OtherOwned&&ConversationExtension.Parse(23)==ConversationState.Conflict&&

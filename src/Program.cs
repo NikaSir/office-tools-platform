@@ -426,7 +426,7 @@ namespace OfficeTools {
                 Args=fields[0]!="tree"?new string[0]:new[]{"--outlook-conversation",fields[1],fields[2]}};
             await RunOne(entry);
         }
-        internal const string ApprovedAgendaExe="05ce4edc8f4308995fc94c799c3551947e3b0645b614603f741ee5e97245dc38";
+        internal const string ApprovedAgendaExe="54763d4bb4b3bd31bd97d3c2b767a21c043821c60754947440c60f907cd0f079";
         static OwnedTool LaunchVerified(Entry e){
             if(e.Kind=="web")return Store.LaunchTracked(e);
             string target=OfficeTools.Layout.Resolve(Store.Root,e.Target),name=Path.GetFileName(target);
