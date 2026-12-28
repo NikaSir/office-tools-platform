@@ -118,7 +118,14 @@ namespace OfficeTools {
             var outlook=new TabPage("Outlook"){BackColor=Color.White};
             var components=new TabPage("Компоненты"){BackColor=Color.White};
             var extensions=new TabPage("Расширения"){BackColor=Color.White};
-            tabs.TabPages.AddRange(new[]{general,profiles,autostart,outlook,components,extensions});
+            var backup=new TabPage("Резервное копирование"){BackColor=Color.White};
+            tabs.TabPages.AddRange(new[]{general,profiles,autostart,outlook,components,extensions,backup});
+            InfoPage(backup,"Резервное копирование","Сохраните действующие настройки всех компонентов в ZIP. Восстановление требует перезапуска и отдельного подтверждения; расширения регистрируются штатно.");
+            var backupPanel=(TableLayoutPanel)backup.Controls[0];
+            var saveBackup=new NikaSSettingsButton{Name="ExportSettings",Text="Сохранить настройки…",AutoSize=true,Enabled=remember,Margin=new Padding(0,16,0,0)};
+            var restoreBackup=new NikaSSettingsButton{Name="ImportSettings",Text="Восстановить настройки…",AutoSize=true,Enabled=remember,Margin=new Padding(0,8,0,0)};
+            saveBackup.Click+=(s,e)=>SettingsBackupUi.Save(this);restoreBackup.Click+=(s,e)=>SettingsBackupUi.Stage(this);
+            backupPanel.Controls.Add(saveBackup,0,2);backupPanel.Controls.Add(restoreBackup,0,3);
             var info=InfoPage(extensions,"Расширения Office","Проверка состояния, установка, обновление и удаление расширений Outlook, Word и Проводника.");
             info.Name="ExtensionInfo";
             var manageExtensions=new NikaSSettingsButton{Name="ExtensionsButton",Text="Управление расширениями…",AutoSize=true,Enabled=openExtensions!=null,Margin=new Padding(0,16,0,0)};
