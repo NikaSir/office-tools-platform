@@ -265,7 +265,7 @@ New-Item $appFolder -ItemType Directory | Out-Null
 Copy-Item "$readback/Apps/Office Agenda" $appFolder -Recurse
 $selectedTicker=Join-Path $appFolder 'Office Mail Ticker'
 New-Item $selectedTicker -ItemType Directory | Out-Null
-foreach($file in 'OfficeMailTicker.exe','OfficeMailTicker.exe.config','OfficeMailTicker.Addin.dll','OfficeMailTicker.integrity','Demo.cmd','README.txt','LICENSE'){
+foreach($file in 'OfficeMailTicker.exe','OfficeMailTicker.exe.config','OfficeMailTicker.Addin.dll','OfficeMailTicker.integrity','README.txt','LICENSE'){
     Copy-Item -LiteralPath "$readback/Apps/Office Mail Ticker/$file" $selectedTicker
 }
 $ext=Join-Path $root 'Extensions/Office Tools Add-in'
@@ -391,12 +391,14 @@ $external=Join-Path $work 'ci-dependencies'
 $runtime=& "$repo/runtime/Deploy-Runtime.ps1" -Root $external -Archive "$work/desktop.zip" -CoreArchive "$work/core.zip" -Download
 Demand (Test-Path "$runtime/dotnet.exe") 'CI runtime unavailable'
 $token=[Guid]::NewGuid().ToString('N')
-$prefix='Local\OfficeTools.Lifecycle.v1.'+$token
+$prefix='Local\OfficeTools.Lifecycle.v2.'+$token
 $ready=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Ready')
 $stop=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Stop')
 $launch=[Diagnostics.ProcessStartInfo]::new((Join-Path $homePath 'Apps/Office Agenda/OfficeAgenda.exe'))
 $launch.UseShellExecute=$false
 $launch.EnvironmentVariables['OFFICE_TOOLS_LIFECYCLE_TOKEN']=$token
+$launch.EnvironmentVariables['OFFICE_TOOLS_LAUNCHER_PID']=[string]$PID
+$launch.EnvironmentVariables['OFFICE_TOOLS_LAUNCHER_START']=[string](Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks
 $launch.EnvironmentVariables['DOTNET_ROOT']=$runtime
 $launch.EnvironmentVariables['DOTNET_ROOT_X64']=$runtime
 $process=[Diagnostics.Process]::Start($launch)
@@ -408,4 +410,46 @@ try {
 } finally {
     if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
     $process.Dispose();$ready.Dispose();$stop.Dispose()
+}
+
+# Verify real Launcher IPC and orphan cleanup with the exact packaged binaries.
+$ciRuntimeParent=Join-Path $homePath 'Runtime/dotnet'
+New-Item $ciRuntimeParent -ItemType Directory -Force | Out-Null
+Copy-Item -LiteralPath $runtime -Destination $ciRuntimeParent -Recurse
+$launcher=Start-Process $app -WorkingDirectory $homePath -PassThru
+$clients=@()
+try {
+    Start-Sleep 3
+    $module=Read-Module "$homePath/Extensions/Office Tools Add-in/OfficeToolsAddinSetup.exe" 'Outlook'
+    $flags=[Reflection.BindingFlags]'Static,NonPublic'
+    $open=$module.GetMethod('OpenAgenda',$flags)
+    $send=$module.GetMethod('SendManagedCommand',$flags)
+    Demand ($null -ne $open -and $null -ne $send) 'Add-in Launcher IPC missing'
+    $null=$open.Invoke($null,@())
+    $args1=New-Object 'System.Object[]' 1
+    $args1[0]='ticker'
+    $null=$send.Invoke($null,$args1)
+    foreach($spec in @(@{Name='OfficeAgenda';Path="$homePath/Apps/Office Agenda/OfficeAgenda.exe"},@{Name='OfficeMailTicker';Path="$homePath/Apps/Office Mail Ticker/OfficeMailTicker.exe"})){
+        $child=$null
+        for($i=0;$i -lt 100;$i++){
+            $child=Get-Process -Name $spec.Name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq [IO.Path]::GetFullPath($spec.Path) } | Select-Object -First 1
+            if($child){break}
+            Start-Sleep -Milliseconds 150
+        }
+        Demand ($null -ne $child -and !$child.HasExited) "Managed module did not launch: $($spec.Name)"
+        $null=$child.Handle
+        $clients+=@($child)
+    }
+    Start-Sleep -Seconds 2
+    Demand (@($clients | Where-Object {$_.HasExited}).Count -eq 0) 'Managed modules exited prematurely'
+    # CI-only simulated unexpected Launcher loss. No user's work or Outlook is modified.
+    $launcher.Kill();$launcher.WaitForExit()
+    foreach($child in $clients){
+        Demand ($child.WaitForExit(20000) -and $child.ExitCode -eq 0) 'Managed module did not shut down after owner loss'
+    }
+    Write-Host 'Real packaged Launcher started Agenda (via Add-in) and Ticker (IPC); both stopped on owner loss.'
+} finally {
+    if(!$launcher.HasExited){$launcher.Kill();$launcher.WaitForExit()}
+    foreach($child in $clients){if(!$child.HasExited){$child.Kill();$child.WaitForExit()};$child.Dispose()}
+    $launcher.Dispose()
 }

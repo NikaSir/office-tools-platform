@@ -23,7 +23,7 @@ namespace OfficeTools {
     // shell execution, COM registration or registry writes in Launcher.
     internal static class ConversationExtension {
         internal const string Version=OutlookManager.TickerCandidateVersion;
-        internal const string ApprovedManifest="9d0a4ddbee9380383b44f9dca237d423f2df71b88d238d2165de90b794de6344";
+        internal const string ApprovedManifest="22ea2ae94d50d0179bbb52b52c55f5cc6a961c858132d90e01ba418bf41f321f";
         internal const string ManifestName="OfficeMailTicker.integrity";
         internal static readonly string[] Names={"OfficeMailTicker.exe","OfficeMailTicker.Addin.dll","OfficeMailTicker.exe.config",ManifestName};
         static readonly string[] TreeKeys={
@@ -86,7 +86,7 @@ namespace OfficeTools {
                     if(failure!=null)throw new IOException(failure+" Запуск запрещён.");
                     var exe=AssemblyName.GetAssemblyName(Exe);
                     var dll=AssemblyName.GetAssemblyName(files[1].Name);
-                    if(exe.Name!="OfficeMailTicker"||exe.Version!=new System.Version(0,4,57,8)||
+                    if(exe.Name!="OfficeMailTicker"||exe.Version!=new System.Version(0,4,57,9)||
                        !OutlookManager.CompatibleTickerVersion(FileVersionInfo.GetVersionInfo(Exe).ProductVersion)||
                        dll.Name!="OfficeMailTicker.Addin"||dll.Version!=new System.Version(1,0,11,0))
                         throw new IOException("Нужен точный комплект Mail Ticker "+Version+" и надстройка 1.0.11.0.");
@@ -96,6 +96,12 @@ namespace OfficeTools {
         }
 
         internal static void VerifyPackageAt(string root) { using(var package=new Verified(root)){} }
+        internal static OwnedTool LaunchManaged(Entry entry) {
+            using(var package=new Verified(Store.Root)){
+                if(!String.Equals(Layout.Resolve(Store.Root,entry.Target),package.Exe,StringComparison.OrdinalIgnoreCase))throw new IOException("Требуется Mail Ticker из общего пакета Office Tools.");
+                return Store.LaunchTracked(entry);
+            }
+        }
 
         // Passive inspection also prevents migration to the unified Outlook add-in
         // while any separate tree registration (even partial/foreign) exists.

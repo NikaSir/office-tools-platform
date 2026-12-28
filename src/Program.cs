@@ -36,7 +36,7 @@ namespace OfficeTools {
         Catalog catalog; readonly ListView list=new ListView(); readonly TextBox search=new TextBox();
         readonly FlowLayoutPanel cards=new FlowLayoutPanel(); readonly Label status=new Label();
         readonly NotifyIcon tray=new NotifyIcon(); readonly System.Windows.Forms.Timer signal=new System.Windows.Forms.Timer();
-        readonly EventWaitHandle reveal; EventWaitHandle openOutlookRequest; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing; bool backgroundStarted;
+        readonly EventWaitHandle reveal; EventWaitHandle openOutlookRequest; ManagedCommands managedCommands; bool exit; bool minimized; bool profileRunning; bool disposed; bool refreshing; bool tableMode; bool startupConfigured; bool profileEditing; bool backgroundStarted;
         readonly string file=Store.CatalogPath;
         readonly Icon brandIcon=Brand.Load("launcher",32);
         readonly Icon trayIcon=Brand.Load("launcher",32);
@@ -171,6 +171,7 @@ namespace OfficeTools {
             var handle=Handle; // create hidden UI-thread handle without calling Show
             QueueAll();ScheduleProbes();RefreshRuntime();
             if(!isDemo){
+                managedCommands=new ManagedCommands(fields=>PostUi(()=>HandleManagedCommand(fields)));
                 string outlookStatus;outlookManager=OutlookManager.TryAcquire(catalog,out outlookStatus);UpdateOutlookMenu(outlookStatus);
                 if(outlookManager!=null)outlookTimer.Start();
                 var id=catalog.StartupProfile(minimized,startupConfigured);if(id!=null)RunProfile(id,true);DiscoverAsync();warmTimer.Start();
@@ -297,7 +298,7 @@ namespace OfficeTools {
             if(importing||profileRunning||launchInFlight!=0||outlookBusy||outlookOpenPending){MessageBox.Show("Дождитесь завершения запуска или импорта.","Office Launcher");return;}
             if(settingsWindow!=null&&!settingsWindow.IsDisposed&&MessageBox.Show(settingsWindow,"Закрыть Launcher? Несохранённые настройки будут отменены.","Office Launcher",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
             exitRequested=true;outlookTimer.Stop();
-            if(catalog.CloseToolsOnExit&&ownedTools.Count>0){
+            if(ownedTools.Count>0){
                 var tools=ownedTools.ToArray();
                 var outcomes=await Task.WhenAll(tools.Select(tool=>Task.Run(()=>tool.RequestClose()?null:tool.Name)));
                 var remaining=outcomes.Where(name=>name!=null).Distinct().ToArray();
@@ -415,7 +416,32 @@ namespace OfficeTools {
                 try{var e=await Task.Run(()=>Portable.Import(path,choice==DialogResult.Yes,Path.GetFileNameWithoutExtension(path),"Portable"));var next=Copy();next.Entries.Add(e);if(!Commit(next))MessageBox.Show(this,"Копия сохранена в "+Path.GetDirectoryName(OfficeTools.Layout.Resolve(Store.Root,e.Target))+", запись не добавлена.");}catch(Exception ex){Error(ex);}finally{importing=false;}
             }
         }
-        async Task RunOne(Entry e,bool manual=true){if(exitRequested)return;if(OutlookManager.IsOutlookEntry(e)){await OpenOutlook(manual);return;}if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{var owned=await Task.Run(()=>Store.LaunchTracked(e));if(disposed){owned?.Dispose();return;}if(owned!=null)ownedTools.Add(owned);status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
+        async void HandleManagedCommand(string[] fields){
+            if(exitRequested||disposed)return;
+            bool agenda=fields[0]=="agenda";
+            string module=agenda?"Office Agenda":"Office Mail Ticker";
+            string target=Path.Combine(Store.Root,"Apps",module,agenda?"OfficeAgenda.exe":"OfficeMailTicker.exe");
+            var entry=new Entry{Name=module,Category="Office Tools",Target=Layout.Encode(Store.Root,target),
+                WorkingDirectory=Layout.Encode(Store.Root,Path.GetDirectoryName(target)),Runtime=agenda?"desktop10-x64":"",
+                Args=fields[0]!="tree"?new string[0]:new[]{"--outlook-conversation",fields[1],fields[2]}};
+            await RunOne(entry);
+        }
+        internal const string ApprovedAgendaExe="05ce4edc8f4308995fc94c799c3551947e3b0645b614603f741ee5e97245dc38";
+        static OwnedTool LaunchVerified(Entry e){
+            if(e.Kind=="web")return Store.LaunchTracked(e);
+            string target=Layout.Resolve(Store.Root,e.Target),name=Path.GetFileName(target);
+            if(String.Equals(name,"OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase))return ConversationExtension.LaunchManaged(e);
+            if(String.Equals(name,"OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)){
+                string expected=Path.Combine(Store.Root,"Apps","Office Agenda","OfficeAgenda.exe");
+                if(!String.Equals(target,expected,StringComparison.OrdinalIgnoreCase)||!OfficeExtensions.Ordinary(target))throw new IOException("Требуется Agenda из общего пакета Office Tools.");
+                using(var stream=new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                    if(!OfficeExtensions.MatchesHash(stream,ApprovedAgendaExe))throw new IOException("Agenda: контрольная сумма не совпадает. Запуск запрещён.");
+                    return Store.LaunchTracked(e);
+                }
+            }
+            return Store.LaunchTracked(e);
+        }
+        async Task RunOne(Entry e,bool manual=true){if(exitRequested)return;if(OutlookManager.IsOutlookEntry(e)){await OpenOutlook(manual);return;}if(extensionsWindow!=null&&extensionsWindow.OperationInProgress){ActivateWindow(extensionsWindow);return;}launchInFlight++;try{var owned=await Task.Run(()=>LaunchVerified(e));if(disposed){owned?.Dispose();return;}if(owned!=null)ownedTools.Add(owned);status.Text="Команда запуска передана: "+e.Name;}catch(Exception ex){if(!disposed)Error(ex);}finally{launchInFlight--;}}
         async void LaunchSelected(){var e=Selected();if(e==null)return;if(e.Kind=="shortcut"&&MessageBox.Show(this,"Открыть ярлык "+e.Target+"? Проверьте назначение ярлыка в свойствах Windows.","Открытие ярлыка",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RunOne(e);}
         void RebuildProfileMenus(){
             foreach(var menu in new[]{trayProfiles,actionProfiles}){
@@ -458,7 +484,7 @@ namespace OfficeTools {
             if(dialog.StartPosition!=FormStartPosition.Manual)dialog.StartPosition=FormStartPosition.CenterScreen;
             try{dialog.ShowPrepared(catalog.AnimateWindows,catalog.AnimationDurationMs);ActivateWindow(dialog);}catch{settingsWindow=null;profileEditing=false;dialog.Dispose();throw;}
         }
-        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;probeTimer.Dispose();warmTimer.Dispose();outlookTimer.Dispose();outlookManager?.Dispose();foreach(var owned in ownedTools)owned.Dispose();ownedTools.Clear();settingsWindow?.Dispose();extensionsWindow?.Dispose();foreach(var p in cache.Values)p.Dispose();cache.Clear();signal.Stop();signal.Dispose();openOutlookRequest?.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing&&!disposed){disposed=true;managedCommands?.Dispose();probeTimer.Dispose();warmTimer.Dispose();outlookTimer.Dispose();outlookManager?.Dispose();foreach(var owned in ownedTools)owned.Dispose();ownedTools.Clear();settingsWindow?.Dispose();extensionsWindow?.Dispose();foreach(var p in cache.Values)p.Dispose();cache.Clear();signal.Stop();signal.Dispose();openOutlookRequest?.Dispose();tray.Visible=false;tray.Icon=null;tray.ContextMenuStrip=null;tray.Dispose();trayMenu.Dispose();cardMenu.Dispose();actionsMenu.Dispose();base.Dispose(true);menuFont.Dispose();brandIcon.Dispose();trayIcon.Dispose();return;}base.Dispose(disposing);}
     }
     sealed class EntryDialog:NikaSWindow {
         readonly TextBox name=new TextBox(),target=new TextBox(),category=new TextBox(),args=new TextBox(),work=new TextBox();

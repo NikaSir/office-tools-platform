@@ -37,7 +37,6 @@ namespace OfficeTools {
         bool appearancePosted;
         readonly NikaSSettingsCheckBox animateWindows=new NikaSSettingsCheckBox{Name="AnimateWindows",Text="Плавное появление окон",AutoSize=true,Styled=true};
         readonly NumericUpDown animationDuration=new NumericUpDown{Name="AnimationDuration",AccessibleName="Длительность анимации, мс",Minimum=Catalog.MinAnimationDurationMs,Maximum=Catalog.MaxAnimationDurationMs,Increment=50,Width=100};
-        readonly NikaSSettingsCheckBox closeTools=new NikaSSettingsCheckBox{Name="CloseToolsOnExit",Text="При выходе закрывать запущенные Launcher приложения Office Tools",AutoSize=true,Styled=true};
         readonly CheckedListBox members=new CheckedListBox{Name="ProfileMembers",CheckOnClick=true,IntegralHeight=false};
         readonly NikaSSettingsCheckBox startup=new NikaSSettingsCheckBox{Name="Startup",Text="Запускать Launcher вместе с Windows",AutoSize=true,Styled=true};
         readonly TextBox search=new TextBox{Name="ProfileSearch",AccessibleName="Поиск приложений профиля"};
@@ -186,11 +185,11 @@ namespace OfficeTools {
             durationRow.Controls.Add(animationDuration);Row(generalPanel,durationRow);
             animateWindows.CheckedChanged+=(s,e)=>{draft.AnimateWindows=animateWindows.Checked;animationDuration.Enabled=animateWindows.Checked;};
             animationDuration.ValueChanged+=(s,e)=>draft.AnimationDurationMs=(int)animationDuration.Value;
-            closeTools.Checked=draft.CloseToolsOnExit;closeTools.MaximumSize=new Size(500,0);Row(generalPanel,closeTools);
-            var closeHint=new Label{Text="Только собственные экземпляры Agenda и Mail Ticker. Требуются совместимые версии Agenda и Mail Ticker. Если приложение не подтвердит завершение, оно останется запущенным. Outlook не закрывается Launcher.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,10)};Row(generalPanel,closeHint);
+            // Lifecycle is mandatory; preserve the obsolete data field for rollback only.
+            var closeHint=new Label{Text="Agenda и Mail Ticker запускаются и завершаются вместе с Launcher. Управление Outlook настраивается отдельно.",AutoSize=true,MaximumSize=new Size(500,0),Margin=new Padding(0,4,0,10)};Row(generalPanel,closeHint);
             Row(generalPanel,new Label{Name="GeneralInfo",Text="Приложений в каталоге: "+draft.Entries.Count+"\nПрофилей: "+draft.Profiles.Count,AutoSize=true});
-            general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);animateWindows.MaximumSize=new Size(width,0);closeTools.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
-            closeTools.CheckedChanged+=(s,e)=>draft.CloseToolsOnExit=closeTools.Checked;
+            general.SizeChanged+=(s,e)=>{var width=Math.Max(100,general.ClientSize.Width-48);animateWindows.MaximumSize=new Size(width,0);closeHint.MaximumSize=new Size(width,0);};
+
             Label outlookInfo=InfoPage(outlook,"Классический Outlook","Наличие Outlook: ожидает проверки.");
             var outlookPanel=(TableLayoutPanel)outlook.Controls[0];
             var manage=new NikaSSettingsCheckBox{Name="ManageOutlook",Text="Управлять Outlook из Launcher",AutoSize=true,Styled=true,Checked=draft.ManageOutlook};
@@ -258,7 +257,7 @@ namespace OfficeTools {
             var reset=new NikaSSettingsButton{Name="ResetSettings",Text="Сбросить…",AutoSize=true,MinimumSize=new Size(96,36)};
             var resetMenu=new ContextMenuStrip{Font=Font};
             void RestoreSection(TabPage section){
-                if(section==general){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;closeTools.Checked=false;}
+                if(section==general){appearance.SelectedIndex=0;colorMode.SelectedIndex=0;animateWindows.Checked=false;animationDuration.Value=Catalog.DefaultAnimationDurationMs;}
                 else if(section==autostart){startup.Checked=false;draft.AutoStartProfileId=null;draft.LaunchProfileId=null;RebuildAuto();}
                 else if(section==outlook){mainWindow.SelectedIndex=1;manage.Checked=false;foreach(var option in outlookOptions)option.Checked=false;}
             }

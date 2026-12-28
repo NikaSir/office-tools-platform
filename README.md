@@ -1,3 +1,5 @@
+> Office Tools 0.1.2-beta014: только управляемый запуск Agenda и Mail Ticker, два пакета для каждого релиза. [Правило управляемого режима](contracts/MANAGED_LIFECYCLE.md). До испытаний не сливать.
+
 > Office Tools 0.1.2-beta013: CI формирует полный Portable и проверенный пакет обновления от предыдущей beta. Компоненты Agenda, Mail Ticker и Add-in без изменений. [Правило двух пакетов](contracts/RELEASE_PACKAGES.md).
 
 > Office Tools 0.1.2-beta012 • UI v1.2. Настройки → Расширения, четыре сигнала Sound и проверка полного Portable в Windows CI. До испытаний не сливать. [Порядок запуска](ci/README_PORTABLE_RU.txt).

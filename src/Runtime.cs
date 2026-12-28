@@ -97,7 +97,7 @@ namespace OfficeTools {
             return Find(Layout.Root,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"dotnet"));
         }
         public static void Apply(ProcessStartInfo info,RuntimeChoice choice) {
-            if(choice==null)throw new InvalidOperationException("Требуется .NET Desktop Runtime 10 x64 (10.0.15+). Разверните Office Tools Runtime или используйте автономный вариант.");
+            if(choice==null)throw new InvalidOperationException("Требуется .NET Desktop Runtime 10 x64 (10.0.15+). Разверните Office Tools Runtime.");
             info.UseShellExecute=false;
             foreach(var key in info.EnvironmentVariables.Keys.Cast<string>().Where(k=>k.StartsWith("DOTNET_ROOT",StringComparison.OrdinalIgnoreCase)).ToArray())info.EnvironmentVariables.Remove(key);
             info.EnvironmentVariables["DOTNET_ROOT"]=choice.Root;
