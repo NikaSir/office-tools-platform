@@ -61,6 +61,25 @@ class UpdateChecks(unittest.TestCase):
         (directory/"previous-portable.part01").write_bytes(b"corrupt")
         with self.assertRaises(ValueError):
             restore_baseline(self.root,records,self.root/"corrupt.zip")
+    def test_previous_stable_legacy_layout(self):
+        old = {"BUILD-MANIFEST.json":json.dumps({"bundle":"0.1.1","components":[{"repo":"office-tools-platform","head":A}]}).encode(),
+               "Apps/Office Mail Ticker/Demo.cmd":b"old demo",
+               "Apps/Office Mail Ticker/OfficeMailTicker.exe":b"old",
+               "LICENSE":b"MIT"}
+        old["SHA256SUMS.txt"]="\n".join(digest(v)+"  "+k for k,v in sorted(old.items())).encode()
+        with zipfile.ZipFile(self.old,"w") as z:
+            z.writestr("Apps\\Office Mail Ticker\\",b"")
+            for k,v in old.items():z.writestr(k.replace("/","\\"),v)
+        args=dict(base_version="0.1.1",target_version="0.1.2",base_head=A,target_head=B,base_layout="legacy-flat-0.1.1")
+        args["base_sha"]=digest(self.old.read_bytes())
+        args["target_sha"]=make(self.new,"0.1.2",B,{"Apps/Office Mail Ticker/OfficeMailTicker.exe":b"new","LICENSE":b"MIT"})
+        m=build(self.old,self.new,self.out,**args)
+        self.assertEqual(m["base_layout"],"legacy-flat-0.1.1")
+        self.assertEqual(m["channel"],"stable")
+        self.assertEqual([x["path"] for x in m["removed_vendor_files"]],[ROOT+"Apps/Office Mail Ticker/Demo.cmd"])
+        self.assertNotIn(ROOT+"LICENSE",[x["path"] for x in m["changed_files"]])
+        with self.assertRaises(ValueError):
+            build(self.old,self.new,self.root/"bad.zip",**(args|{"target_version":"0.1.2-beta014"}))
     def test_manifest_corruption(self):
         self.new.unlink()
         self.args["target_sha"]=make(self.new,self.args["target_version"],B,{"Apps/a":b"one"},{ROOT+"Apps/a":b"two"})

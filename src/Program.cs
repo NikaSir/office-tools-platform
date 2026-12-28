@@ -421,15 +421,15 @@ namespace OfficeTools {
             bool agenda=fields[0]=="agenda";
             string module=agenda?"Office Agenda":"Office Mail Ticker";
             string target=Path.Combine(Store.Root,"Apps",module,agenda?"OfficeAgenda.exe":"OfficeMailTicker.exe");
-            var entry=new Entry{Name=module,Category="Office Tools",Target=Layout.Encode(Store.Root,target),
-                WorkingDirectory=Layout.Encode(Store.Root,Path.GetDirectoryName(target)),Runtime=agenda?"desktop10-x64":"",
+            var entry=new Entry{Name=module,Category="Office Tools",Target=OfficeTools.Layout.Encode(Store.Root,target),
+                WorkingDirectory=OfficeTools.Layout.Encode(Store.Root,Path.GetDirectoryName(target)),Runtime=agenda?"desktop10-x64":"",
                 Args=fields[0]!="tree"?new string[0]:new[]{"--outlook-conversation",fields[1],fields[2]}};
             await RunOne(entry);
         }
         internal const string ApprovedAgendaExe="05ce4edc8f4308995fc94c799c3551947e3b0645b614603f741ee5e97245dc38";
         static OwnedTool LaunchVerified(Entry e){
             if(e.Kind=="web")return Store.LaunchTracked(e);
-            string target=Layout.Resolve(Store.Root,e.Target),name=Path.GetFileName(target);
+            string target=OfficeTools.Layout.Resolve(Store.Root,e.Target),name=Path.GetFileName(target);
             if(String.Equals(name,"OfficeMailTicker.exe",StringComparison.OrdinalIgnoreCase))return ConversationExtension.LaunchManaged(e);
             if(String.Equals(name,"OfficeAgenda.exe",StringComparison.OrdinalIgnoreCase)){
                 string expected=Path.Combine(Store.Root,"Apps","Office Agenda","OfficeAgenda.exe");

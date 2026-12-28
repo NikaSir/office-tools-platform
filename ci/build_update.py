@@ -30,24 +30,42 @@ def version_key(version):
     core, _, beta = version.partition("-beta")
     return (*map(int, core.split(".")), int(beta or 0))
 
-def read_package(path: Path, expected_digest: str, expected_version: str, expected_head: str):
+LEGACY_LAYOUT = "legacy-flat-0.1.1"
+LEGACY_ROOT_ITEMS = {"BUILD-MANIFEST.json", "CODE_REVIEW_beta038.md", "LICENSE", "OfficeLauncher.exe",
+                     "OfficeLauncher.exe.config", "README.md", "README_ИСПЫТАНИЯ.txt", "RELEASE_NOTES.md",
+                     "ROADMAP-v1.1.md", "SHA256SUMS.txt"}
+
+def read_package(path: Path, expected_digest: str, expected_version: str, expected_head: str, layout="portable"):
+    demand(layout in {"portable", LEGACY_LAYOUT}, "Unsupported archive layout")
+    legacy = layout == LEGACY_LAYOUT
+    demand(not legacy or expected_version == "0.1.1", "Legacy flat layout is restricted to the verified previous stable 0.1.1")
+
     raw = path.read_bytes()
     demand(len(raw) <= MAX_BYTES and SHA.fullmatch(expected_digest or "") and digest(raw) == expected_digest, "Portable SHA-256 mismatch")
     files, seen = {}, set()
     with zipfile.ZipFile(path) as archive:
         demand(sum(i.file_size for i in archive.infolist()) <= MAX_BYTES, "Portable expanded size exceeds limit")
         for entry in archive.infolist():
-            if entry.is_dir():
-                continue
             name = entry.filename.replace("\\", "/")
+            directory = name.endswith("/")
+            if directory:
+                demand(entry.file_size == 0, "Invalid directory in ZIP")
+                name = name[:-1]
             parts = name.split("/")
             demand(not name.startswith("/") and not any(p in {"", ".", ".."} or ":" in p or p[-1:] in {" ", "."} or any(ord(c)<32 for c in p) for p in parts), "Invalid ZIP path")
             demand(name.casefold() not in seen and (entry.external_attr >> 16) & 0o170000 != 0o120000, "Duplicate or symbolic-link ZIP path")
-            demand(name in {"README_РУС.txt", "SHA256SUMS.txt"} or name.startswith(ROOT), "Unexpected Portable root item")
+            if legacy:
+                demand(parts[0] in {"Apps","Extensions"} or (len(parts)==1 and name in LEGACY_ROOT_ITEMS), "Unexpected legacy vendor item")
+                name = ROOT + name
+                parts = name.split("/")
+            else:
+                demand(name in {"README_РУС.txt", "SHA256SUMS.txt", ROOT.rstrip("/")} or name.startswith(ROOT), "Unexpected Portable root item")
             demand(not (name.startswith(ROOT) and parts[1].casefold() in DENIED), "User/runtime paths are not release files")
+            if directory:
+                continue
             seen.add(name.casefold())
             files[name] = archive.read(entry)
-    for prefix in ("", ROOT):
+    for prefix in ((ROOT,) if legacy else ("", ROOT)):
         index = prefix + "SHA256SUMS.txt"
         entries = {}
         for line in files[index].decode("utf-8-sig").splitlines():
@@ -65,17 +83,17 @@ def read_package(path: Path, expected_digest: str, expected_version: str, expect
     demand(len(components) == 1 and components[0]["head"] == expected_head, "Wrong Portable source revision")
     return files
 
-def build(base, target, out, *, base_sha, target_sha, base_version, target_version, base_head, target_head):
+def build(base, target, out, *, base_sha, target_sha, base_version, target_version, base_head, target_head, base_layout="portable"):
     stage = channel(target_version)
     demand(channel(base_version) == stage and version_key(base_version) < version_key(target_version), "Update requires an earlier version of the same channel")
-    old = read_package(base, base_sha, base_version, base_head)
+    old = read_package(base, base_sha, base_version, base_head, base_layout)
     new = read_package(target, target_sha, target_version, target_head)
     changed = {k:v for k,v in new.items() if old.get(k) != v}
     removed = sorted(old.keys() - new.keys())
     manifest = {
         "format": "OfficeToolsIncrementalUpdate/1",
         "channel": stage, "base_version": base_version, "target_version": target_version,
-        "base_portable_sha256": base_sha, "target_portable_sha256": target_sha,
+        "base_archive_sha256": base_sha, "base_layout": base_layout, "target_portable_sha256": target_sha,
         "base_head": base_head, "target_head": target_head,
         "base_build_manifest_sha256": digest(old[ROOT+"BUILD-MANIFEST.json"]),
         "target_build_manifest_sha256": digest(new[ROOT+"BUILD-MANIFEST.json"]),
@@ -83,6 +101,8 @@ def build(base, target, out, *, base_sha, target_sha, base_version, target_versi
         "removed_vendor_files": [{"path":p,"old_sha256":digest(old[p])} for p in removed],
         "unchanged_files": len(new)-len(changed),
     }
+    if base_layout == "portable":
+        manifest["base_portable_sha256"] = base_sha
     instructions = f"""Office Tools — обновление {base_version} → {target_version}
 Только для точной базовой версии из UPDATE-MANIFEST.json. Если версия/хеш не совпали — остановитесь и используйте полный комплект в отдельной папке.
 1. Закройте Outlook, Word, Launcher, Agenda и Mail Ticker штатно. Сохраните резервную копию папки Office Tools и настроек.
@@ -147,7 +167,7 @@ def main():
     base = lock["update_base"]
     demand(base["channel"] == channel(lock["bundle"]), "Update baseline channel mismatch")
     def make(path):
-        build(path,args.target,args.output,base_sha=base["sha"],target_sha=digest(args.target.read_bytes()),base_version=base["version"],target_version=lock["bundle"],base_head=base["head"],target_head=args.target_head)
+        build(path,args.target,args.output,base_sha=base["sha"],target_sha=digest(args.target.read_bytes()),base_version=base["version"],target_version=lock["bundle"],base_head=base["head"],target_head=args.target_head,base_layout=base.get("layout","portable"))
     if args.base:
         make(args.base)
     else:
