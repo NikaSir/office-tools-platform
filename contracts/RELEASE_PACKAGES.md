@@ -11,3 +11,7 @@
 
 ## 0.1.3 candidate
 The previous stable 0.1.2 Portable is retrieved from its published release asset and verified against its exact SHA-256, source revision and manifests before delta generation. The original verified asset is also retained in the owner Library. Component input commit remains unchanged.
+
+
+## 0.1.4 recovery candidate (not a release)
+The mandatory comparison against published stable 0.1.2 remains. A separate trial delta from the exact 0.1.3 Portable (run 52285937021, artifact 18044274548, SHA-256 pinned in trial_update_base) is generated only after verifying both archives and exact file transformation. No stable publication or component updates. The trial artifact must be available; otherwise the trial gateway fails closed.

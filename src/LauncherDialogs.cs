@@ -126,6 +126,8 @@ namespace OfficeTools {
             var restoreBackup=new NikaSSettingsButton{Name="ImportSettings",Text="Восстановить настройки…",AutoSize=true,Enabled=remember,Margin=new Padding(0,8,0,0)};
             saveBackup.Click+=(s,e)=>SettingsBackupUi.Save(this);restoreBackup.Click+=(s,e)=>SettingsBackupUi.Stage(this);
             backupPanel.Controls.Add(saveBackup,0,2);backupPanel.Controls.Add(restoreBackup,0,3);
+            var history=new NikaSSettingsButton{Name="SettingsRecoveryHistory",Text="Архивы и журналы восстановления…",AutoSize=true,Enabled=remember,Margin=new Padding(0,8,0,0)};
+            history.Click+=(s,e)=>SettingsBackupUi.OpenHistory(this);backupPanel.Controls.Add(history,0,4);
             var info=InfoPage(extensions,"Расширения Office","Проверка состояния, установка, обновление и удаление расширений Outlook, Word и Проводника.");
             info.Name="ExtensionInfo";
             var manageExtensions=new NikaSSettingsButton{Name="ExtensionsButton",Text="Управление расширениями…",AutoSize=true,Enabled=openExtensions!=null,Margin=new Padding(0,16,0,0)};

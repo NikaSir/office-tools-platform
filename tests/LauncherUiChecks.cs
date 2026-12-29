@@ -160,14 +160,30 @@ namespace OfficeTools {
                     var artwork=Find<PictureBox>(form,"LauncherArtwork");Check(artwork.Visible,"Header artwork hidden");
                     using(var image=new Bitmap(artwork.Image)){int blue=0;for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){var c=image.GetPixel(x,y);if(c.B>170&&c.R<100&&c.G<150&&c.A>200)blue++;}Check(blue>100,"Header artwork invalid");}
                     Capture(form,args[0]);
-                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.3-");
+                    bool openedHistory=false;
+                    using(var recovery=SettingsBackupUi.RecoveryDialog("Обнаружен прерванный импорт. Сначала верните исходные настройки.","Операция: test\r\nВернуть исходный файл: Ticker/options.txt","Откатить изменения",true,()=>openedHistory=true)){
+                        recovery.Show(form);Pump();
+                        Check(Find<TextBox>(recovery,"RecoveryDetails").ReadOnly&&Find<Button>(recovery,"RecoverSettings").Enabled,"Recovery dialog actions");
+                        Find<Button>(recovery,"RecoveryHistory").PerformClick();Check(openedHistory,"Recovery history action");
+                        Capture(recovery,Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.4-recovery.png"));
+                        recovery.Size=recovery.MinimumSize;Pump();
+                        foreach(string name in new[]{"RecoverSettings","RecoveryHistory","ExitRecovery"}){
+                            var button=Find<Button>(recovery,name);
+                            Check(button.Visible&&button.Parent.ClientRectangle.Contains(button.Bounds),"Recovery button clipped: "+name);
+                        }
+                    }
+                    using(var recovery=SettingsBackupUi.RecoveryDialog("Восстановление не завершено.","Повреждён журнал","Повторить",false,()=>{})){
+                        Check(!Find<Button>(recovery,"RecoverSettings").Enabled&&Find<Button>(recovery,"ExitRecovery").Enabled,"Corrupt journal must not enable mutation");
+                    }
+
+                    string prefix=Path.Combine(Path.GetDirectoryName(args[0]),"Launcher-0.1.4-");
                     Check(form.Controls.Find("ExtensionsButton",true).Length==0,"Extensions outside settings");
                     using(var extensions=new ExtensionsDialog(null,form.Icon,true)){
                         extensions.Show(form);Pump();CheckWindowStyle(extensions);CheckFooter(extensions,false);
                         var extensionsList=Find<ListView>(extensions,"ExtensionList");
                         Check(SystemInformation.HighContrast||extensionsList.BorderStyle==BorderStyle.FixedSingle,"Extensions must retain a thin outer table border");
                         Check(extensionsList.Items.Count==3,"Expected only Word, Outlook and Explorer extensions");
-                        Check(Brand.Version=="0.1.3","Dialog version must match tested candidate");
+                        Check(Brand.Version=="0.1.4","Dialog version must match tested candidate");
                         Check(!Find<Button>(extensions,"InstallExtension").Enabled&&!Find<Button>(extensions,"UpdateExtension").Enabled&&!Find<Button>(extensions,"RemoveExtension").Enabled,"Demo must not run installers");
                         Check(extensions.Controls.Find("ApproveTreePackage",true).Length==0,"Normal mode has no separate tree approval");
                         extensionsList.Items[1].Selected=true;Pump();
@@ -264,7 +280,7 @@ namespace OfficeTools {
                         Check(profile.Result.Profiles.Count==3&&profile.Result.Profiles[2].EntryIds.Contains(catalog.Entries[4].Id),"New profile membership");
                         Check(profile.Result.Profiles[2].Name=="Документы"&&profile.Result.AutoStartProfileId==second.Id,"Rename retains auto choice");
                         var tabs=Find<NikaSSettingsPages>(profile,"SettingsTabs");Check(tabs.TabPages.Cast<TabPage>().Select(t=>t.Text).SequenceEqual(new[]{"Общие","Профили","Автозапуск","Outlook","Компоненты","Расширения","Резервное копирование"}),"Settings sections missing");
-                        profile.SelectSection(6);Pump();Check(Find<Button>(profile,"ExportSettings").Visible&&Find<Button>(profile,"ImportSettings").Visible,"Backup controls visible");
+                        profile.SelectSection(6);Pump();Check(Find<Button>(profile,"ExportSettings").Visible&&Find<Button>(profile,"ImportSettings").Visible&&Find<Button>(profile,"SettingsRecoveryHistory").Visible,"Backup controls visible");
                         profile.SelectSection(1);Pump();
                         if(!SystemInformation.HighContrast){
                             var strip=Find<NikaSSettingsTabStrip>(profile,"SettingsTabStrip");
