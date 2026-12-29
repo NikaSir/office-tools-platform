@@ -1,0 +1,9 @@
+# Office Tools settings snapshot 0.1.3
+
+Approved direction 28 December: preserve live settings storage and export/restore on demand from Launcher. Use a single portable ZIP, not a bulk registry export or INI migration. Existing 0.1.2 can continue working. Full and incremental packages; exact immutable stable 0.1.2 baseline. No change to Agenda/Ticker/Add-in binaries or runtime requirements.
+
+## Design
+- Dedicated Launcher settings section with Save / Restore buttons. Only explicit commands read/write; no background backups, no outside transfer.
+- Versioned snapshot of named component preference files, known registry preference (conversation pane layout), declarative Windows startup flag, optional selected local WAVs from Sound directory. Exclude COM, registration transactions, logs, caches, content, runtime and executable files. Archive may contain private addresses and paths; user chooses location.
+- Restore previews file names and imported profile/application paths (not execute), copies a pre-restore snapshot, verifies lengths/digests, blocks duplicate/unknown ZIP paths, oversized data, reparse points, and corruption. Review external paths and monitor/sound location on target. Restore before Launcher initializes (staged pending ZIP), only on explicit second confirmation and Office/Tools closed. Never import an executable command into Run. Suppress both profile startup selectors and Outlook management until the user deliberately re-enables; backup preserves originally chosen values. Keep missing destination files unchanged; do not overwrite existing different WAVs. Atomic file replacement with rollback on error; leave snapshot for manual recovery if rollback fails. No force-close or COM re-registration.
+- Same-machine and cross-machine restore supported; independent Office setup remains in Extensions. Test actual Windows CI and replay delta; no live PC mutation from this work.

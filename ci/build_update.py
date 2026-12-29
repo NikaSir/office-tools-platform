@@ -160,11 +160,12 @@ def main():
     group.add_argument("--base",type=Path)
     group.add_argument("--inputs",type=Path)
     parser.add_argument("--target",type=Path,required=True)
+    parser.add_argument("--trial-base",action="store_true",help="Use the explicitly pinned previous trial artifact, not a release")
     parser.add_argument("--target-head",required=True)
     parser.add_argument("--output",type=Path,required=True)
     args = parser.parse_args()
     lock = json.loads(args.lock.read_text(encoding="utf-8-sig"))
-    base = lock["update_base"]
+    base = lock["trial_update_base" if args.trial_base else "update_base"]
     demand(base["channel"] == channel(lock["bundle"]), "Update baseline channel mismatch")
     def make(path):
         build(path,args.target,args.output,base_sha=base["sha"],target_sha=digest(args.target.read_bytes()),base_version=base["version"],target_version=lock["bundle"],base_head=base["head"],target_head=args.target_head,base_layout=base.get("layout","portable"))

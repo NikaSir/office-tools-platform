@@ -1,6 +1,6 @@
 {
-  "bundle": "0.1.2",
-  "date": "2026-12-28",
+  "bundle": "0.1.4",
+  "date": "2026-12-29",
   "setup_sha": "13619590b3c68069702c2ddbccc99f55afbc4afc9f33ed4e13e1ab801335f387",
   "components": [
     {
@@ -50,49 +50,20 @@
   "input_commit": "09b5caee61ccbd9e4b6d8b0dd64ac995b906a893",
   "update_base": {
     "channel": "stable",
-    "layout": "legacy-flat-0.1.1",
-    "version": "0.1.1",
-    "head": "03ef65ffc1b180ddbaabf101dccf9ec8ea1593c1",
-    "run": 51726296065,
-    "artifact": 17825063055,
-    "sha": "a29bec8a5e4206a500e3bbc719826067b457dcfcf0aa35c3a0b2e258bffcbb00",
-    "parts": [
-      {
-        "path": "baseline/previous-portable.part00",
-        "sha256": "48246f2b69ce4c666c8508f317acfb78071fd2c1ab2a07ec8602e557c2158a27"
-      },
-      {
-        "path": "baseline/previous-portable.part01",
-        "sha256": "4db7d3ce900fae3f659dd851474457fcb16aa271e12dc66950f9e96b5ce79984"
-      },
-      {
-        "path": "baseline/previous-portable.part02",
-        "sha256": "07b86ece23a1b938494473e14dbf6e57544dcb5da90461edab79b625b32c9baa"
-      },
-      {
-        "path": "baseline/previous-portable.part03",
-        "sha256": "fd263d14e0586c4028255cb60390b234718697801b2b6310daa6eaf4af6beafe"
-      },
-      {
-        "path": "baseline/previous-portable.part04",
-        "sha256": "69109e052b042181c5dab68a054256cb41944086a23d6be36d583c17a4c479e7"
-      },
-      {
-        "path": "baseline/previous-portable.part05",
-        "sha256": "420018c7722eb3c902e4c5bb1e15cf735e0df0903c2b437f2d5240315013fe8e"
-      },
-      {
-        "path": "baseline/previous-portable.part06",
-        "sha256": "50784d7fa81f8478d3a4ce9b3b3c779a1ea9b1428eba8674e2cb8dfd8319a134"
-      },
-      {
-        "path": "baseline/previous-portable.part07",
-        "sha256": "ed61600487139536b8c7e10ed644c6d39800d1588aa75e7b46b4efdcec61f463"
-      },
-      {
-        "path": "baseline/previous-portable.part08",
-        "sha256": "fdd79f1f11c427d71b601a892420dbbd634017390e87169970ac3284fd8cd7fe"
-      }
-    ]
+    "layout": "portable",
+    "version": "0.1.2",
+    "head": "716754a07ce86e333d414333f20d0e93ca5d8e29",
+    "run": 52265763963,
+    "sha": "bcae60a7051a4bf856f8ad29a681085f5923b82d73cb953c3a2388c9a159ba24",
+    "release_url": "https://github.com/NikaSir/office-tools-platform/releases/download/office-launcher-v0.1.2/OfficeTools_0.1.2_win-x64_portable.zip"
+  },
+  "trial_update_base": {
+    "channel": "stable",
+    "layout": "portable",
+    "version": "0.1.3",
+    "head": "8473b5f2d050b5a63125d3a6de77ce1d73eed4f1",
+    "run": 52285937021,
+    "artifact": 18044274548,
+    "sha": "1c69888f45b9a359c7d7b16520065ecac0351b1d50d181c6073465c4a7d3f032"
   }
 }

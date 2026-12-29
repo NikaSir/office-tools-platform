@@ -19,6 +19,7 @@ namespace OfficeTools {
                 if(!first) {reveal.Set();return;}
                 try {
                     OfficeTools.Layout.Ensure(OfficeTools.Layout.Root);
+                    if(!SettingsBackupUi.ApplyPending())return;
                     using(var form=new Launcher(reveal,args.Contains("--minimized")))
                     using(var context=new ApplicationContext()){
                         form.FormClosed+=(s,e)=>context.ExitThread();
